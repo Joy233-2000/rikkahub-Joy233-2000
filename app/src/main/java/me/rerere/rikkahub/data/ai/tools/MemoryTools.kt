@@ -171,7 +171,7 @@ fun buildMemoryTools(
         },
         execute = toolBody@{ args ->
             val path = args.string("path")
-            recallRefusal(path, allowAppend = true, isAppend = false)?.let { return@toolBody MemoryWriteResult.Rejected(it).toToolOutput(path) }
+            writeRefusal(path, allowAppend = true, isAppend = false)?.let { return@toolBody MemoryWriteResult.Rejected(it).toToolOutput(path) }
             val content = args.string("content")
             val result = guarded(content) {
                 repository.writeFile(assistantId, path, stampRecall(repository, assistantId, path, content, recallStampDate, recallBlockName) ?: content, args.string("if_version"))
@@ -199,7 +199,7 @@ fun buildMemoryTools(
         },
         execute = toolBody@{ args ->
             val path = args.string("path")
-            recallRefusal(path, allowAppend = true, isAppend = false)?.let { return@toolBody MemoryWriteResult.Rejected(it).toToolOutput(path) }
+            writeRefusal(path, allowAppend = true, isAppend = false)?.let { return@toolBody MemoryWriteResult.Rejected(it).toToolOutput(path) }
             val newStr = args.string("new_str")
             val result = guarded(newStr) {
                 repository.replaceInFile(
@@ -241,7 +241,7 @@ fun buildMemoryTools(
         },
         execute = toolBody@{ args ->
             val path = args.string("path")
-            recallRefusal(path, allowAppend = allowRecallWrite, isAppend = true)?.let { return@toolBody MemoryWriteResult.Rejected(it).toToolOutput(path) }
+            writeRefusal(path, allowAppend = allowRecallWrite, isAppend = true)?.let { return@toolBody MemoryWriteResult.Rejected(it).toToolOutput(path) }
             val content = args.string("content")
             if (content.isBlank()) error("content must not be blank")
             val result = guarded(content) {
@@ -295,8 +295,18 @@ private fun isDiary(path: String): Boolean = MemoryFile.normalizePath(path)?.let
     it.startsWith("${MemoryFile.DIARY_DIR}/")
 } ?: false
 
-/** recall 只接受 memory_append；主对话（allowAppend=false）连 append 都不给 */
-private fun recallRefusal(path: String, allowAppend: Boolean, isAppend: Boolean): String? {
+/**
+ * 写工具的路径闸门：这两个目录模型一个字节都不许碰。
+ *
+ * - `/recall.md` 只接受 memory_append；主对话（allowAppend=false）连 append 都不给。
+ * - `/diary/` 整个目录只由系统自己写（压缩时落块、后台整理时翻状态）。模型往里写会凭空造出
+ *   一个"压缩块"：它会被当成已整理的日记注入上下文，来源却没人能追溯。
+ */
+private fun writeRefusal(path: String, allowAppend: Boolean, isAppend: Boolean): String? {
+    if (isDiary(path)) {
+        return "${MemoryFile.DIARY_DIR}/ is written by the system only; it holds compressed conversation " +
+            "blocks, not memory you maintain. Put this in a memory file such as /topics/ instead."
+    }
     if (!isRecall(path)) return null
     if (!isAppend) return "/recall.md only accepts memory_append; it is never rewritten, merged or deleted."
     if (!allowAppend) {

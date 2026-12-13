@@ -196,6 +196,31 @@ class MemoryToolsTest {
     }
 
     @Test
+    fun `the diary directory is written by the system only`() = runBlocking {
+        // 日记目录里的文件会被当成压缩块注入上下文，模型自己造一个出来就没人能追溯它的来源
+        val written = call(MemoryToolNames.WRITE) {
+            put("path", "/diary/2026-12-10.md")
+            put("content", "她今天说了很多话")
+            put("if_version", "new")
+        }
+        val replaced = call(MemoryToolNames.STR_REPLACE) {
+            put("path", "/diary/2026-12-10-143012.md")
+            put("old_str", "她")
+            put("new_str", "他")
+            put("if_version", "new")
+        }
+        val appended = call(MemoryToolNames.APPEND) {
+            put("path", "/diary/2026-12-10.md")
+            put("content", "她今天说了很多话")
+        }
+
+        assertTrue(written.string("error")!!.contains("written by the system only"))
+        assertTrue(replaced.string("error")!!.contains("written by the system only"))
+        assertTrue(appended.string("error")!!.contains("written by the system only"))
+        assertTrue(repository.getFiles("assistant").isEmpty())
+    }
+
+    @Test
     fun `the chat side cannot touch the recall index at all`() = runBlocking {
         val chatTools = buildMemoryTools(repository, "assistant", allowRecallWrite = false)
             .associateBy { it.name }
