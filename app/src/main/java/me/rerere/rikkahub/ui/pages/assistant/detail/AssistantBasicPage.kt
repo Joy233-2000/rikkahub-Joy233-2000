@@ -205,6 +205,20 @@ internal fun AssistantBasicContent(
                 )
             }
             switchItem(
+                checked = assistant.roleplayMode,
+                onCheckedChange = {
+                    onUpdate(
+                        assistant.copy(
+                            roleplayMode = it,
+                            // 剧情记忆的保留策略按库跑，一个库里不能有两套口径；顺手把全局记忆关掉
+                            useGlobalMemory = if (it) false else assistant.useGlobalMemory,
+                        )
+                    )
+                },
+                supportingContent = { Text(stringResource(R.string.assistant_page_roleplay_mode_desc)) },
+                headlineContent = { Text(stringResource(R.string.assistant_page_roleplay_mode)) },
+            )
+            switchItem(
                 checked = assistant.useAssistantAvatar,
                 onCheckedChange = {
                     onUpdate(

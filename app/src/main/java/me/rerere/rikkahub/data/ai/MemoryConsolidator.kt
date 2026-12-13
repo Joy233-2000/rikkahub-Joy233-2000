@@ -22,8 +22,13 @@ import me.rerere.ai.provider.ProviderSetting
 import me.rerere.ai.ui.UIMessage
 import me.rerere.common.android.Logging
 import me.rerere.rikkahub.data.ai.prompts.MemoryConsolidationConversation
+import me.rerere.rikkahub.data.ai.prompts.STORY_RECAP_CONTINUE_NOTE
+import me.rerere.rikkahub.data.ai.prompts.STORY_RECAP_MIN_CHARS
+import me.rerere.rikkahub.data.ai.prompts.STORY_RECAP_PROMPT
+import me.rerere.rikkahub.data.ai.prompts.STORY_SLICE_PROMPT
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryConsolidationInput
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryConsolidationPrompt
+import me.rerere.rikkahub.data.ai.prompts.buildStorySliceInput
 import me.rerere.rikkahub.data.ai.tools.buildMemoryTools
 import me.rerere.rikkahub.data.ai.tools.dialogueMessages
 import me.rerere.rikkahub.data.ai.tools.memoryWritePath
@@ -38,6 +43,7 @@ import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.model.getChatModelOf
 import me.rerere.rikkahub.data.repository.ConversationRepository
 import me.rerere.rikkahub.data.repository.MemoryRepository
+import me.rerere.rikkahub.data.repository.MemoryWriteResult
 import me.rerere.rikkahub.data.repository.memoryId
 import java.time.LocalDate
 import kotlin.uuid.Uuid
@@ -119,6 +125,12 @@ class MemoryConsolidator(
             )
         }
 
+    override suspend fun minBlocksToRun(memoryId: String): Int = withContext(Dispatchers.IO) {
+        minBlocksFor(
+            settingsStore.awaitLoaded().assistants.filter { it.enableMemory && it.memoryId == memoryId }
+        )
+    }
+
     override suspend fun memoryIdsWithUpdates(): List<String> = withContext(Dispatchers.IO) {
         val memoryIds = settingsStore.awaitLoaded().assistants
             .filter { it.enableMemory }
@@ -184,6 +196,12 @@ class MemoryConsolidator(
 
         val files = memoryRepository.getFiles(memoryId)
         val blocks = files.mapNotNull { MemoryBlock.parse(it) }
+
+        // 剧情记忆走另一条管线：压缩块 → 切片 + 梗概 → 固化前情提要。
+        // 日常那套的产物是 recall 条目和 topics 文件，剧情模式下这两样都不注入，写了也用不上
+        if (assistants.all { it.roleplayMode }) {
+            return consolidateStory(memoryId, settings, assistants, files, blocks, fullReview, conversationIds)
+        }
         // 只做这一轮点到名的对话：关了自动整理的助手，它的块不该被别人的整理顺手消化掉。
         // 手动整理传的是全集，所以这条对「立即做梦」不设限
         val pending = blocks.pendingBlocks().selectForRun(conversationIds, MAX_BLOCKS_PER_RUN)
@@ -312,6 +330,212 @@ class MemoryConsolidator(
             batches = units.size,
             removedOrphanBlocks = plan.removedBlocks,
         )
+    }
+
+    /**
+     * 剧情模式的整理：压缩块 → 切片 + 梗概 → 溢出条目固化成前情提要。
+     *
+     * 和日常整理最大的不同是**不回原文**：日常那套要按块的起止时间回对话里捞消息，
+     * 一次压缩几十轮就得重读几十轮；这里只读那篇总结，成本差一个量级。
+     *
+     * 两段都是一次纯文本调用，不给工具。产出由程序落盘——编号、顺序、窗口滚动
+     * 都是程序逻辑，交给模型写一定会乱。
+     */
+    private suspend fun consolidateStory(
+        memoryId: String,
+        settings: Settings,
+        assistants: List<Assistant>,
+        initialFiles: List<MemoryFile>,
+        blocks: List<MemoryBlock>,
+        fullReview: Boolean,
+        conversationIds: Set<Uuid>,
+    ): MemoryConsolidationRun? {
+        val pending = blocks.pendingBlocks().selectForRun(conversationIds, MAX_STORY_BLOCKS_PER_RUN)
+        val recapReady = storyRecapBatch(
+            overflow = initialFiles.digestWindow().overflow,
+            absorbedUpTo = initialFiles.absorbedSliceOrder(),
+        ).isNotEmpty()
+        // 没有新块、也没有攒够一批的溢出条目：什么都不做
+        if (pending.isEmpty() && !recapReady) return null
+
+        val modelAssistant = pending.firstOrNull()?.conversationId
+            ?.let { runCatching { Uuid.parse(it) }.getOrNull() }
+            ?.let { conversationRepo.getConversationById(it) }
+        val (model, configuredLevel) = settings.consolidationModel(modelAssistant, assistants.first())
+            ?: error("No model available")
+        val providerSetting = model.findProvider(settings.providers) ?: error("Provider not found")
+
+        var files = initialFiles
+        val touched = mutableListOf<String>()
+
+        for (block in pending) {
+            val raw = storyCall(
+                memoryId = memoryId,
+                model = model,
+                providerSetting = providerSetting,
+                level = configuredLevel,
+                systemPrompt = STORY_SLICE_PROMPT,
+                input = buildStorySliceInput(block.summary),
+                settings = settings,
+            )
+            val drafts = parseStoryDigestOutput(raw)
+            if (drafts.isEmpty()) {
+                // 一对都没解出来：不盖章，块保持待整理，下一轮重试。
+                // 盖了章就没有第二次机会，等于这段剧情在长期记忆里凭空消失
+                Logging.log(TAG, "story: ${block.name} 没有解出切片，留着下轮重试")
+                continue
+            }
+            val path = digestPathOf(block.name)
+            val content = composeStoryDigest(
+                block = block.name,
+                baseOrder = nextSliceOrder(files),
+                pairs = drafts.map { it.text to it.digest },
+            )
+            when (val result = memoryRepository.writeFile(memoryId, path, content)) {
+                is MemoryWriteResult.Success -> {
+                    touched += path
+                    markBlockDigested(memoryRepository, memoryId, block)
+                }
+
+                else -> {
+                    Logging.log(TAG, "story: 写 $path 失败：$result")
+                    continue
+                }
+            }
+            // 顺带补的两行：只追加、不改写。后台最容易出的错就是整篇重写
+            touched += applyStoryAppends(memoryId, parseStoryAppendOutput(raw))
+            files = memoryRepository.getFiles(memoryId)
+        }
+
+        // 溢出的条目攒够一批就固化成一段：写一次，之后不再改动
+        val window = files.digestWindow()
+        val batch = storyRecapBatch(window.overflow, files.absorbedSliceOrder())
+        if (batch.isNotEmpty()) {
+            val seq = nextRecapSeq(files)
+            val input = buildRecapInput(batch) +
+                if (files.allStoryRecaps().isNotEmpty()) "\n\n" + STORY_RECAP_CONTINUE_NOTE else ""
+            val text = cleanRecapText(
+                storyCall(
+                    memoryId = memoryId,
+                    model = model,
+                    providerSetting = providerSetting,
+                    level = configuredLevel,
+                    systemPrompt = STORY_RECAP_PROMPT,
+                    input = input,
+                    settings = settings,
+                )
+            )
+            if (text.length >= STORY_RECAP_MIN_CHARS) {
+                val path = recapPathOf(seq)
+                when (
+                    val result = memoryRepository.writeFile(
+                        memoryId,
+                        path,
+                        composeStoryRecap(
+                            seq = seq,
+                            fromOrder = batch.first().order,
+                            toOrder = batch.last().order,
+                            count = batch.size,
+                            text = text,
+                        ),
+                    )
+                ) {
+                    is MemoryWriteResult.Success -> touched += path
+                    else -> Logging.log(TAG, "story: 写 $path 失败：$result")
+                }
+            } else {
+                Logging.log(TAG, "story: 前情提要只回了 ${text.length} 字，这批留着下次")
+            }
+            files = memoryRepository.getFiles(memoryId)
+        }
+
+        if (touched.isEmpty()) return null
+        val remaining = files.associateBy { it.path }
+        val normalized = touched.distinct()
+        return MemoryConsolidationRun(
+            memoryId = memoryId,
+            finishedAt = System.currentTimeMillis(),
+            fullReview = fullReview,
+            changedPaths = normalized.filter { it in remaining },
+            deletedPaths = normalized.filterNot { it in remaining },
+            titles = normalized.mapNotNull { path -> remaining[path]?.let { path to it.title } }.toMap(),
+            advancedConversations = emptySet(),
+            turns = 0,
+            batches = pending.size,
+        )
+    }
+
+    /** 把模型提出的行追加进 profile / preferences，返回真正改到的路径 */
+    private suspend fun applyStoryAppends(memoryId: String, appends: StoryAppends): List<String> {
+        if (appends.isEmpty) return emptyList()
+        val changed = mutableListOf<String>()
+
+        suspend fun append(path: String, lines: List<String>) {
+            if (lines.isEmpty()) return
+            val file = memoryRepository.getFile(memoryId, path)
+            val merged = mergeStoryLines(file?.content ?: "", lines) ?: return
+            when (val result = memoryRepository.writeFile(memoryId, path, merged, file?.version)) {
+                is MemoryWriteResult.Success -> changed += path
+                else -> Logging.log(TAG, "story: 追加 $path 失败：$result")
+            }
+        }
+
+        append(MemoryFile.PROFILE_PATH, appends.profile)
+        append(MemoryFile.PREFERENCES_PATH, appends.preferences)
+        return changed
+    }
+
+    /**
+     * 一次纯文本生成：没有工具、不走多步循环，拿回一段文本。
+     *
+     * 模型不接受当前推理档位时降一档重试一次，和日常整理同一个处理。
+     */
+    private suspend fun storyCall(
+        memoryId: String,
+        model: Model,
+        providerSetting: ProviderSetting,
+        level: ReasoningLevel,
+        systemPrompt: String,
+        input: String,
+        settings: Settings,
+    ): String {
+        suspend fun once(used: ReasoningLevel): String {
+            val params = backgroundTextGenerationParams(
+                model = model,
+                sessionId = consolidationSessionId(memoryId),
+                reasoningLevel = used,
+                maxTokens = DREAM_MAX_OUTPUT_TOKENS,
+            )
+            val finished = runAgent(
+                request = AgentRequest(
+                    provider = usageRecorder.wrap(
+                        providerManager.getProviderByType(providerSetting),
+                        UsageTag(UsageSource.MEMORY),
+                    ),
+                    providerSetting = providerSetting,
+                    messages = listOf(UIMessage.system(systemPrompt), UIMessage.user(input)),
+                    tools = emptyList(),
+                    stream = true,
+                    maxSteps = 1,
+                    retry = settings.retryPolicy(),
+                ),
+                hooks = object : AgentHooks {
+                    override suspend fun prepareStep(messages: List<UIMessage>): StepRequest =
+                        StepRequest(messages = messages, params = params)
+                },
+            ).filterIsInstance<AgentEvent.Finished>().single()
+            return finished.message.toText().trim()
+        }
+
+        return try {
+            once(level)
+        } catch (error: Throwable) {
+            if (error is CancellationException) throw error
+            val fallback = ReasoningFallback.levelFor(error) ?: throw error
+            if (fallback == level) throw error
+            Logging.log(TAG, "${model.modelId} 不接受 $level，剧情整理改用 $fallback 重试")
+            once(fallback)
+        }
     }
 
     /**

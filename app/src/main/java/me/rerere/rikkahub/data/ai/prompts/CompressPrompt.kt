@@ -12,11 +12,20 @@ private const val MID_TURN_HINT =
         "\"Current State\", state exactly which steps are already done, which remain, and the very " +
         "next action to take, so the work resumes without repeating finished steps."
 
+// 剧情版：整份提示词是中文。中文对话里插一段结构化英文指令，部分供应商会当成提示词注入
+private const val ROLEPLAY_NO_TOOLS = "不要调用任何工具，只输出正文。"
+
+private const val ROLEPLAY_MID_TURN_HINT =
+    "这段文字是在一场戏演到一半时写的。写完之后你只能凭它接着演，中间没有人会看到或回应。" +
+        "所以「经过」的最后一段必须写清这场戏停在哪、下一个动作是什么，接上的时候不要把已经演过的重演一遍。"
+
 /**
  * 压缩指令，作为一条 user 消息追加在对话末尾，模型直接总结上方的对话历史。
  * 摘要会替代之前的全部历史，按固定的结构输出，避免遗漏继续对话需要的信息。
  *
- * 设置里自定义的 [customPrompt] 非空时整体替换内置结构，只追加 [COMPRESS_NO_TOOLS] 兜底。
+ * 优先级：[roleplay] > [customPrompt] > 内置工程版。
+ * 开了剧情模式的助手一定用内置剧情版，不被全局自定义覆盖——剧情场合就该以剧情版为先。
+ * 没开的助手保持原行为：自定义非空时整体替换内置结构，只追加 [COMPRESS_NO_TOOLS] 兜底。
  *
  * [midTurn] 表示压缩发生在一轮回复的中途：压缩完模型只凭摘要接着干活，摘要得写清楚做到哪了。
  */
@@ -25,13 +34,13 @@ internal fun buildCompressPrompt(
     locale: String,
     customPrompt: String = "",
     midTurn: Boolean = false,
+    roleplay: Boolean = false,
 ): String {
     val custom = customPrompt.trim()
-    val body = if (custom.isEmpty()) {
-        defaultCompressPrompt(locale, midTurn)
-    } else {
-        // 自定义时语言由提示词自己约束；工具禁令始终保留
-        listOfNotNull(
+    val body = when {
+        roleplay -> roleplayCompressPrompt(midTurn)
+        custom.isEmpty() -> defaultCompressPrompt(locale, midTurn)
+        else -> listOfNotNull(
             custom,
             COMPRESS_NO_TOOLS,
             MID_TURN_HINT.takeIf { midTurn },
@@ -41,7 +50,14 @@ internal fun buildCompressPrompt(
         appendLine(body)
         if (additionalPrompt.isNotBlank()) {
             appendLine()
-            appendLine("Additional instructions from user: $additionalPrompt")
+            // 剧情版整体是中文，附言前缀也跟着中文；其余两套保持原文
+            appendLine(
+                if (roleplay) {
+                    "用户补充要求：$additionalPrompt"
+                } else {
+                    "Additional instructions from user: $additionalPrompt"
+                }
+            )
         }
     }.trimEnd()
 }
@@ -85,5 +101,59 @@ private fun defaultCompressPrompt(locale: String, midTurn: Boolean): String = bu
     if (midTurn) {
         appendLine()
         appendLine(MID_TURN_HINT)
+    }
+}.trimEnd()
+
+/**
+ * 剧情版：分「经过」和「此刻」两部分，用途完全不同。
+ *
+ * - 经过是长期记忆的原料，后台只从这里切片出梗概；
+ * - 此刻是给紧接着那一轮看的快照和写作指示，后台整节跳过。
+ *
+ * 分开写是因为混在一起后台分不出来：文风是写作指示、人物状态是快照，进了梗概就变成
+ * 过几天就错的信息。
+ */
+private fun roleplayCompressPrompt(midTurn: Boolean): String = buildString {
+    appendLine(
+        """
+        停下当前场景，把到目前为止的剧情写下来。这份文字会替代对话历史，成为继续演下去的全部上下文，所以没写进去的东西就等于丢了。
+
+        只输出下面两部分。
+
+        [前情]
+
+        ## 经过
+
+        用第三人称把这一段发生的事按顺序写下来，一段讲一件事。
+
+        - 平实。不要铺陈气氛，不要修辞，不要写「空气仿佛凝固了」这类句子。
+        - 人名、地点、物品、数字照原样写。
+        - 人物写明确姓名或身份，不要连着用指代不清的「他」「她」「对方」。
+        - 谁说了什么、做了什么、结果如何、留下什么后续，都要写清。
+        - 关系的变化、设定或身份的变化、伏笔、承诺、约定，要写明白，不要藏在描写里。
+        - 必须逐字留下来的话（誓言、给出的名字、承诺、转折点的那一句）用引号原样照抄，注明是谁说的。
+        - 只写真实发生过的，不要补写没演出来的动机。
+        - 严格区分每个人知道、误解、隐瞒、猜测或尚未知晓的信息。
+
+        ## 此刻
+
+        这一节写此刻的状态，不写经过。
+
+        - 场景：地点、时间、在场的人、正在发生什么。
+        - 人物状态：每个在场角色一段——身体、情绪、身上带着什么、刚刚知道或决定了什么。只写最新状态。
+        - 关系现状：角色之间现在是什么关系，许过什么，还有什么没解决。
+        - 文风：这个故事是怎么写的——人称和时态、描写密度、角色之间怎么称呼、排版习惯。写成「接下来该怎么写」的指示，不要写成描述。
+
+        要求：
+        - 正文用对话本身的语言
+        - 留在故事里：不要写「用户想要」，不要点评写法，不要解释
+        - 两节之外不要有任何说明
+        """.trimIndent()
+    )
+    appendLine()
+    appendLine(ROLEPLAY_NO_TOOLS)
+    if (midTurn) {
+        appendLine()
+        appendLine(ROLEPLAY_MID_TURN_HINT)
     }
 }.trimEnd()

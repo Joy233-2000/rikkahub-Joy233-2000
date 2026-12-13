@@ -282,7 +282,7 @@ private fun MemorySettingsTab(
                 headlineContent = { Text(stringResource(R.string.assistant_page_memory)) },
             )
             switchItem(
-                checked = assistant.useGlobalMemory,
+                checked = assistant.useGlobalMemory && !assistant.roleplayMode,
                 onCheckedChange = {
                     onUpdateAssistant(
                         assistant.copy(
@@ -290,8 +290,19 @@ private fun MemorySettingsTab(
                         )
                     )
                 },
-                enabled = assistant.enableMemory,
-                supportingContent = { Text(stringResource(R.string.assistant_page_global_memory_desc)) },
+                // 剧情助手用独立记忆库：保留策略按库跑，一个库里不能有两套口径
+                enabled = assistant.enableMemory && !assistant.roleplayMode,
+                supportingContent = {
+                    Text(
+                        stringResource(
+                            if (assistant.roleplayMode) {
+                                R.string.assistant_page_global_memory_roleplay_disabled
+                            } else {
+                                R.string.assistant_page_global_memory_desc
+                            }
+                        )
+                    )
+                },
                 headlineContent = { Text(stringResource(R.string.assistant_page_global_memory)) },
             )
             switchItem(

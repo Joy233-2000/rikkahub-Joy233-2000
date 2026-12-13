@@ -159,6 +159,9 @@
   <string name="assistant_page_top_p_warning">請不要修改此值, 除非你知道自己在做什麼</string>
   <string name="assistant_page_use_assistant_avatar">使用助手頭像</string>
   <string name="assistant_page_use_assistant_avatar_desc">在聊天中使用助手頭像和名字而不是模型頭像和名字</string>
+  <string name="assistant_page_roleplay_mode">劇情模式</string>
+  <string name="assistant_page_roleplay_mode_desc">用劇情向的壓縮與記憶整理規則，替代預設的工程向規則。適合角色扮演、故事推進類對話。</string>
+  <string name="assistant_page_global_memory_roleplay_disabled">劇情助手使用獨立記憶庫，不與其他助手共享。</string>
   <string name="audio">音訊</string>
   <string name="avatar_cancel">取消</string>
   <string name="avatar_change_avatar">更換頭像</string>

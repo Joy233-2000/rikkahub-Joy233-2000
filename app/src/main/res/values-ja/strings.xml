@@ -144,6 +144,9 @@
   <string name="assistant_page_top_p_warning">何をしているのか理解している場合を除き、この値を変更しないでください</string>
   <string name="assistant_page_use_assistant_avatar">アシスタントアバターを使用</string>
   <string name="assistant_page_use_assistant_avatar_desc">チャットでモデルアバターと名前ではなくアシスタントアバターと名前を使用</string>
+  <string name="assistant_page_roleplay_mode">ロールプレイモード</string>
+  <string name="assistant_page_roleplay_mode_desc">物語向けの圧縮と記憶整理ルールを使います。ロールプレイやストーリー進行の会話に向いています。</string>
+  <string name="assistant_page_global_memory_roleplay_disabled">ロールプレイ用の記憶は独立していて、他のアシスタントとは共有しません。</string>
   <string name="audio">音声</string>
   <string name="avatar_cancel">キャンセル</string>
   <string name="avatar_change_avatar">アバターを変更</string>

@@ -128,6 +128,9 @@ data class MemoryFile(
         fun limitBytesOf(path: String): Int = when {
             path == RECALL_FILE -> RECALL_MAX_BYTES
             diaryDateOf(path) != null -> MAX_BYTES
+            // 剧情模式的梗概和前情提要由程序落盘，一篇总结切成多片、切片原文照抄，
+            // 单文件很容易超过 4KB；它们也只按编号读或按窗口注入，用系统写入那一档
+            path.startsWith("/digest/") || path.startsWith("/recap/") -> MAX_BYTES
             else -> MAX_MEMORY_BYTES
         }
 

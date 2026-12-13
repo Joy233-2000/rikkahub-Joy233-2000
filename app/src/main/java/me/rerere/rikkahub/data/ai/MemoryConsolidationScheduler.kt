@@ -98,6 +98,14 @@ interface MemoryConsolidationWorker {
     /** [conversation] 里还没整理的块和轮数；助手没开记忆或没有待整理的块时返回 null，没开自动整理也照样返回 */
     suspend fun pendingOf(conversation: Conversation): PendingMemoryConversation?
 
+    /**
+     * 这个记忆库自动整理的最低门槛：待整理的块少于这个数就整轮跳过。
+     *
+     * 日常模式是 2：一次整理要整份重发记忆库，为一块单独跑不划算，块留着照样全量注入。
+     * 剧情模式是 1：一块就是一大段剧情，压着不切会让那篇总结一直整篇占着上下文。
+     */
+    suspend fun minBlocksToRun(memoryId: String): Int
+
     /** 可能有对话没整理完的记忆库。只按更新时间粗筛，不保证真有新的轮次 */
     suspend fun memoryIdsWithUpdates(): List<String>
 
@@ -127,11 +135,12 @@ fun interface MemoryDreamKeepAlive {
 }
 
 /**
- * 决定什么时候整理记忆：攒够 [minPendingBlocks] 个待整理的块时自动整理，或者用户手动触发。
+ * 决定什么时候整理记忆：待整理的块攒够门槛时自动整理，或者用户手动触发。
  * 助手关了自动整理时，它的对话只在用户手动触发时整理。
  *
- * 自动整理以「块」为单位起步：只有一个待整理的块时什么都不做，它照样全量注入主对话，
- * 只是暂时不提炼成文件；等下一个块落地，两个块一起整理，省一次重发整份记忆库。
+ * 门槛由整理器按记忆库给（见 [MemoryConsolidationWorker.minBlocksToRun]）：
+ * 日常模式攒两个块再跑，省一次重发整份记忆库；剧情模式一块就切，
+ * 因为一块就是一大段剧情，压着不切会让「待整理」的整篇总结一直占着上下文。
  *
  * 整理以记忆库为单位，一次覆盖这个记忆库下所有有新内容的对话；同一个记忆库同一时间只跑一次。
  */
@@ -142,9 +151,6 @@ class MemoryConsolidationScheduler(
     // 应用是否有界面在前台
     private val isAppVisible: () -> Boolean = { true },
     private val idleDelay: Duration = 2.minutes,
-    // 自动整理的最低门槛：待整理的块少于这个数就整轮跳过，连模型都不问。
-    // 块留着照样全量注入，只是暂时不提炼；等下一块来了一起整理，省一次重发整份记忆库
-    private val minPendingBlocks: Int = 2,
     // 一次整理（自动或手动）的总时长上限：只防连接挂死这类故障，正常整理碰不到它。
     // 超时不是失败重试的开关：已推进的进度都在数据库里，没整理完的轮次保持待整理
     private val runTimeout: Duration = 20.minutes,
@@ -402,8 +408,8 @@ class MemoryConsolidationScheduler(
         synchronized(lock) { pending[memoryId].orEmpty().filterValues { manual || it.automatic } }
 
     /** 待整理的块够不够自动整理一次；不够就先挂着，等下一块来了一起整理 */
-    private fun readyToRun(memoryId: String): Boolean =
-        pendingOf(memoryId, manual = false).values.sumOf { it.blocks } >= minPendingBlocks
+    private suspend fun readyToRun(memoryId: String): Boolean =
+        pendingOf(memoryId, manual = false).values.sumOf { it.blocks } >= worker.minBlocksToRun(memoryId)
 
     // 一次整理只能处理一批，剩下的等 [idleDelay] 再跑，免得连着把服务商打满
     private fun restartTimer(memoryId: String) {

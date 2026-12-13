@@ -1,0 +1,63 @@
+package me.rerere.rikkahub.data.ai.prompts
+
+import org.junit.Test
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+
+class CompressPromptRoleplayTest {
+
+    @Test
+    fun `roleplay mode uses the story prompt even when a custom one is set`() {
+        val prompt = buildCompressPrompt(
+            additionalPrompt = "",
+            locale = "中文",
+            customPrompt = "把上面的话缩成三句。",
+            roleplay = true,
+        )
+        // 开关最高：全局自定义不能盖掉剧情版
+        assertFalse(prompt.contains("把上面的话缩成三句"))
+        assertTrue(prompt.contains("## 经过"))
+        assertTrue(prompt.contains("## 此刻"))
+        assertFalse(prompt.contains("Current State"))
+    }
+
+    @Test
+    fun `the story prompt keeps the no-tools guard and stays Chinese`() {
+        val prompt = buildCompressPrompt(additionalPrompt = "", locale = "中文", roleplay = true)
+        assertTrue(prompt.contains("不要调用任何工具"))
+        // 整份提示词不留英文指令：中文对话里插结构化英文容易被当成提示词注入
+        assertFalse(prompt.contains("Requirements:"))
+        assertFalse(prompt.contains("Omit a section"))
+    }
+
+    @Test
+    fun `without roleplay the custom prompt still wins over the built-in one`() {
+        val custom = buildCompressPrompt(
+            additionalPrompt = "",
+            locale = "中文",
+            customPrompt = "把上面的话缩成三句。",
+            roleplay = false,
+        )
+        assertTrue(custom.contains("把上面的话缩成三句"))
+        assertFalse(custom.contains("## 经过"))
+
+        val builtIn = buildCompressPrompt(additionalPrompt = "", locale = "中文", roleplay = false)
+        assertTrue(builtIn.contains("## Current State"))
+        assertFalse(builtIn.contains("## 经过"))
+    }
+
+    @Test
+    fun `the user note follows the language of the prompt`() {
+        val roleplay = buildCompressPrompt(additionalPrompt = "控制在八百字", locale = "中文", roleplay = true)
+        assertTrue(roleplay.contains("用户补充要求：控制在八百字"))
+
+        val builtIn = buildCompressPrompt(additionalPrompt = "控制在八百字", locale = "中文")
+        assertTrue(builtIn.contains("Additional instructions from user: 控制在八百字"))
+    }
+
+    @Test
+    fun `mid-turn compression points at the last scene beat`() {
+        val prompt = buildCompressPrompt(additionalPrompt = "", locale = "中文", roleplay = true, midTurn = true)
+        assertTrue(prompt.contains("「经过」的最后一段必须写清这场戏停在哪"))
+    }
+}

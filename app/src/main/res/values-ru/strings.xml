@@ -144,6 +144,9 @@
   <string name="assistant_page_top_p_warning">Пожалуйста, не изменяйте это значение, если не уверены в своих действиях</string>
   <string name="assistant_page_use_assistant_avatar">Использовать аватар ассистента</string>
   <string name="assistant_page_use_assistant_avatar_desc">Использовать аватар и имя ассистента вместо аватара и имени модели в чатах</string>
+  <string name="assistant_page_roleplay_mode">Режим ролевой игры</string>
+  <string name="assistant_page_roleplay_mode_desc">Использовать правила сжатия и памяти, ориентированные на сюжет, вместо стандартных.</string>
+  <string name="assistant_page_global_memory_roleplay_disabled">Ассистенты ролевой игры используют отдельное хранилище памяти.</string>
   <string name="audio">Аудио</string>
   <string name="avatar_cancel">Отмена</string>
   <string name="avatar_change_avatar">Сменить аватар</string>

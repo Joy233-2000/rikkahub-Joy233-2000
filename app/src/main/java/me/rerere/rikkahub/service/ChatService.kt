@@ -1287,6 +1287,8 @@ class ChatService(
         val settings = settingsStore.awaitLoaded()
         val toCompress = conversation.currentMessages.take(endIndex)
         val turn = requestFactory.createContext(settings, conversation, history = toCompress)
+        // 剧情模式优先：开了就用内置剧情版，不再看全局自定义
+        val roleplay = settings.getAssistantOf(conversation).roleplayMode
         val summary = requestFactory.generateCompressionSummary(
             turn = turn,
             messages = toCompress,
@@ -1295,6 +1297,7 @@ class ChatService(
                 locale = Locale.getDefault().displayName,
                 customPrompt = settings.compressPrompt,
                 midTurn = midTurn,
+                roleplay = roleplay,
             ),
         )
 

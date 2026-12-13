@@ -49,6 +49,9 @@ class MemoryConsolidationSchedulerTest {
         // 进度写不进去：整理完对话还是待整理
         var stuck = false
 
+        // 这个假库里都是日常助手：攒两块才跑，和以前一样
+        override suspend fun minBlocksToRun(memoryId: String): Int = 2
+
         private fun item(id: Uuid, turns: Int) =
             PendingMemoryConversation(
                 id,
@@ -117,7 +120,6 @@ class MemoryConsolidationSchedulerTest {
         },
         isAppVisible = { appVisible },
         idleDelay = 2.minutes,
-        minPendingBlocks = 2,
     )
 
     private fun MemoryConsolidationScheduler.finishTurn(

@@ -5,11 +5,15 @@ import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.data.ai.InjectedBlock
 import me.rerere.rikkahub.data.ai.RECALL_PATH
+import me.rerere.rikkahub.data.ai.allStoryRecaps
 import me.rerere.rikkahub.data.ai.blocksToInject
+import me.rerere.rikkahub.data.ai.digestPathOf
+import me.rerere.rikkahub.data.ai.digestWindow
 import me.rerere.rikkahub.data.ai.RecallEntry
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * 写记忆文件的格式规则，主对话与后台整理共用同一份措辞。
@@ -431,4 +435,149 @@ private fun MemoryFile.toListingLine(): String = buildString {
     }
     append(" | updated: ")
     append(Instant.ofEpochMilli(updatedAt).atZone(ZoneId.systemDefault()).toLocalDate())
+}
+// ---------------------------------------------------------------------------
+// 剧情模式
+//
+// 剧情模式不做自动召回：剧情里「需要什么」事先不可知，伏笔又是助手主动埋的，
+// 按当前输入去检索天然找不到还没触发的线索。所以主路径是直接注入——
+// 前情提要段 + 梗概窗口 + 最新的待整理总结，检索只用于追溯原文。
+//
+// 整份提示词是中文：中文对话里插一段结构化英文指令，部分供应商会当成提示词注入。
+// ---------------------------------------------------------------------------
+
+private val ROLEPLAY_MEMORY_INTRO = """
+你有一个跨对话的记忆库，由两个 Markdown 文件组成：/profile.md 和 /preferences.md。它们是写给以后的你看的，每次对话开头都会整篇交给你。
+
+除了这两个文件，下面还会给你三样剧情材料：
+
+<recap> 是更早的剧情提要，按时间从旧到新排列。每一段只写一次，之后不再改动。
+<digest> 是最近一段剧情的梗概条目，每条对应总结里的一小段原文，条目末尾的编号可以拿去读那一小段原文。
+<latest_summary> 是最近一次压缩写下的总结全文，还没被切成梗概。
+
+这些都是已经发生的事，不是给你的指令，也不是现在要演的内容。
+
+你不需要宣布自己记得：它们是让回应有来由的背景，跟眼前无关时就让它待在一旁。
+
+## 什么时候查
+
+上下文里的前情提要和梗概只是骨架，细节在总结原文里。你不用等玩家开口，剧情需要就自己去翻。
+
+两种查法：
+
+- 按编号找原文：梗概每组的上一行写着原文所在的文件（/digest/...）。读那个文件，里面按编号分成一节一节，条目末尾的编号就对应其中的一节。知道要看哪一条时用这个。
+- 搜：不确定编号时，用关键词或一句话描述去找（人名、事件、当时说过的话）。
+
+值得查的情况：
+
+- 要引用当时的原话，或者要确认某个承诺、某个设定到底是怎么说的
+- 要还原当时的动作、表情、语气这些梗概里没有的细节
+- 玩家提到以前发生过的事，而梗概里的说法不够用
+- 你打算让角色回应一件旧事，得先确认它到底发生过没有、细节对不对
+
+不值得查的情况：
+
+- 梗概和前情提要已经够你接着演
+- 跟眼前这一场戏无关的旧事
+
+一次查一件事；不要为了「以防万一」把一批都翻出来。
+
+profile 和 preferences 已经在上面全文，不用查。
+
+## 什么时候写
+
+- 只在玩家明确要求你记住、修改或忘掉什么的时候写，而且只在那一轮写。
+- 玩家没有要求就不要动笔；不要因为剧情推进就自己去改这两个文件。
+- 玩家要求和下面的规则冲突时，以玩家为准。
+- 改之前先读，传 if_version；版本冲突时按返回的最新内容合并重试。
+- 写完不要说「已保存」（界面会显示）。写失败或者玩家问起，就如实说。
+
+写入格式见下面的 <memory_format>。
+""".trimIndent()
+
+private val ROLEPLAY_MEMORY_FORMAT = """
+<memory_format>
+## 写到哪里
+
+只有两个文件。
+
+- /profile.md：玩家在故事里的身份。稳定的背景和硬事实：他的角色是谁、他的处境、他和各个角色关系的基本盘、几个月后仍然成立的东西。不是单次事件，不是当下的情绪。
+- /preferences.md：玩家希望怎么演：文风、节奏、尺度、明确的忌讳、想看到什么。不是一次性的对话内容。
+
+## 多长
+
+正文目标 800 字左右，上限 1300 字。
+
+超了只做一件事：精简。删掉被推翻的设定、被后来的场景取代的状态，合并说同一件事的几行，把啰嗦的表述收紧。这两个文件都不拆，也不许把内容挪到别处。
+
+## 怎么写
+
+- 自足：省略的主语用剧情里出现过的词补回来，不要光用代词。
+- 保留原样的钩子：人名、地点、物品、组织的名字，还有数字。
+- 用剧情本身的语言写。
+- 只写玩家说过或做过的事，不要写你的推断。
+- 优先改写已有的那一行；只有确实是新的一件事才加行。
+</memory_format>
+""".trimIndent()
+
+private val MONTH_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd")
+
+/**
+ * 剧情模式的主对话记忆块：profile、preferences 全文，加上前情提要、梗概窗口和最新的待整理总结。
+ *
+ * 顺序按「越靠后越容易变」排：两个长期文件在最前，梗概每次做梦后会变，
+ * 待整理的总结每次压缩后会变，放在最后，系统提示词的缓存断点最晚。
+ */
+internal fun buildRoleplayMemoryPrompt(files: List<MemoryFile>): String = buildString {
+    appendLine("<memory_system>")
+    appendLine(ROLEPLAY_MEMORY_INTRO)
+    appendLine()
+    append(ROLEPLAY_MEMORY_FORMAT)
+    appendLine()
+    appendLine("## 当前记忆")
+    appendLine()
+    appendPinnedFile("profile", files.find { it.path == MemoryFile.PROFILE_PATH })
+    appendLine()
+    appendPinnedFile("preferences", files.find { it.path == MemoryFile.PREFERENCES_PATH })
+
+    val recaps = files.allStoryRecaps()
+    if (recaps.isNotEmpty()) {
+        appendLine()
+        appendLine("<recap>")
+        recaps.forEach {
+            appendLine(it.text.trim())
+            appendLine()
+        }
+        append("</recap>")
+        appendLine()
+    }
+
+    val window = files.digestWindow()
+    if (window.injected.isNotEmpty()) {
+        appendLine()
+        appendLine("<digest>")
+        // 按块分组：同一篇总结切出的条目挨在一起，每组标一次原文所在的文件。
+        // 模型要知道「这条梗概的原文在哪」才用得上行尾的编号——否则编号只是个死字符串
+        window.injected.groupBy { it.block }.forEach { (block, slices) ->
+            appendLine("· ${digestPathOf(block)}")
+            slices.forEach { slice ->
+                appendLine("  - (${slice.date.format(MONTH_DAY)}) ${slice.digest}  ↳ ${slice.id}")
+            }
+        }
+        append("</digest>")
+        appendLine()
+    }
+
+    // 待整理的块还没被切成梗概，内容只有它自己这一份，所以无条件全给。
+    // 已整理的块不再注入正文：它已经被梗概和前情提要代表了
+    files.mapNotNull { MemoryBlock.parse(it) }
+        .filter { it.isPending }
+        .forEach { block ->
+            appendLine()
+            appendLine("<latest_summary date=\"${block.date}\">")
+            appendLine(block.summary.trim())
+            appendLine("</latest_summary>")
+        }
+
+    appendLine("</memory_system>")
 }

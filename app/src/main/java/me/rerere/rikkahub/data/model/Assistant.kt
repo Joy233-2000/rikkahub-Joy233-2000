@@ -28,6 +28,9 @@ data class Assistant(
     val contextMessageLimit: Int = 0,
     val streamOutput: Boolean = true,
     val enableMemory: Boolean = false,
+    // 剧情模式：压缩、后台整理、记忆注入全部换成剧情向口径；压缩提示词优先级也变成它最高。
+    // 放在基础设定而不是记忆页，因为不开记忆的轻 RP 也用得上（压缩总要压）
+    val roleplayMode: Boolean = false,
     val useGlobalMemory: Boolean = false, // 使用全局共享记忆而非助手隔离记忆
     val autoConsolidateMemory: Boolean = true, // 对话停下来后在后台自动整理记忆; 关闭后只能手动整理
     val consolidateWithPersona: Boolean = false, // 后台整理时把本助手的系统提示词一并交过去，用于判断什么对这个人重要

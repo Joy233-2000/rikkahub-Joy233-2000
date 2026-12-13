@@ -159,6 +159,9 @@
   <string name="assistant_page_top_p_warning">Please don\'t modify this value unless you know what you\'re doing</string>
   <string name="assistant_page_use_assistant_avatar">Use Assistant Avatar</string>
   <string name="assistant_page_use_assistant_avatar_desc">Use assistant avatar and name instead of model avatar and name in chats</string>
+  <string name="assistant_page_roleplay_mode">Roleplay mode</string>
+  <string name="assistant_page_roleplay_mode_desc">Use story-oriented compression and memory rules instead of the default task-oriented ones. For roleplay and story-driven conversations.</string>
+  <string name="assistant_page_global_memory_roleplay_disabled">Roleplay assistants keep their own memory store, and it is not shared with anyone else.</string>
   <string name="audio">Audio</string>
   <string name="avatar_cancel">Cancel</string>
   <string name="avatar_change_avatar">Change Avatar</string>

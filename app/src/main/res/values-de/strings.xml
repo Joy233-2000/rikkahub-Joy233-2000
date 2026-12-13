@@ -124,6 +124,9 @@
   <string name="assistant_page_top_p_warning">Ändere diesen Wert nur, wenn du weißt, was du tust</string>
   <string name="assistant_page_use_assistant_avatar">Assistenten-Avatar verwenden</string>
   <string name="assistant_page_use_assistant_avatar_desc">Verwende in Chats den Avatar und Namen des Assistenten anstelle des Modell-Avatars und -Namens</string>
+  <string name="assistant_page_roleplay_mode">Rollenspielmodus</string>
+  <string name="assistant_page_roleplay_mode_desc">Story-orientierte Regeln für Komprimierung und Gedächtnis statt der standardmäßigen aufgabenorientierten.</string>
+  <string name="assistant_page_global_memory_roleplay_disabled">Rollenspiel-Assistenten nutzen einen eigenen Gedächtnisspeicher, der nicht geteilt wird.</string>
   <string name="audio">Audio</string>
   <string name="avatar_cancel">Abbrechen</string>
   <string name="avatar_change_avatar">Avatar ändern</string>

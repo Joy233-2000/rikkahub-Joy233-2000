@@ -27,6 +27,7 @@ import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.limitContext
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
+import me.rerere.rikkahub.data.ai.prompts.buildRoleplayMemoryPrompt
 import me.rerere.rikkahub.data.ai.prompts.buildProactiveMemoryPrompt
 import me.rerere.rikkahub.data.ai.prompts.buildRecallReminder
 import me.rerere.rikkahub.data.ai.prompts.buildRecentChatsPrompt
@@ -359,10 +360,14 @@ class ChatRequestFactory(
                 // 记忆
                 if (assistant.enableMemory) {
                     appendLine()
+                    // 剧情模式换成剧情向的记忆块：profile/preferences 全文 + 前情提要 + 梗概 + 待整理的总结
                     // 主动消息没有工具也没有写入需求：只给背景，不给"怎么记"
                     append(
-                        if (lean) buildProactiveMemoryPrompt(turn.memories)
-                        else buildMemoryPrompt(turn.memories)
+                        when {
+                            lean -> buildProactiveMemoryPrompt(turn.memories)
+                            assistant.roleplayMode -> buildRoleplayMemoryPrompt(turn.memories)
+                            else -> buildMemoryPrompt(turn.memories)
+                        }
                     )
                 }
                 // 参考最近对话：工具在开关打开时才挂上，说明也跟着一起进；关掉时两者都不出现
@@ -378,7 +383,8 @@ class ChatRequestFactory(
                 messages.limitContext(assistant.contextMessageLimit)
                     .withContinuationHint()
                     .map { it.withProactiveSnapshot() }
-                    .withRecallBlocks(turn.recallEntries)
+                    // 剧情模式不做自动召回：剧情里「需要什么」事先不可知，检索交给模型按需追溯
+                    .withRecallBlocks(if (assistant.roleplayMode) emptyList() else turn.recallEntries)
             )
         }.transforms(
             transformers = inputTransformers,

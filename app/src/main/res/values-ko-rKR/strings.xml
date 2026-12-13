@@ -144,6 +144,9 @@
   <string name="assistant_page_top_p_warning">무엇을 하는지 아닌 이상 이 값을 수정하지 마세요</string>
   <string name="assistant_page_use_assistant_avatar">어시스턴트 아바타 사용</string>
   <string name="assistant_page_use_assistant_avatar_desc">채팅에서 어시스턴트 아바타 및 이름을 모델의 것 대신 사용</string>
+  <string name="assistant_page_roleplay_mode">롤플레이 모드</string>
+  <string name="assistant_page_roleplay_mode_desc">이야기 중심의 압축 및 기억 정리 규칙을 사용합니다. 역할극과 스토리 진행 대화에 적합합니다.</string>
+  <string name="assistant_page_global_memory_roleplay_disabled">롤플레이 어시스턴트는 독립된 기억 저장소를 사용하며 다른 어시스턴트와 공유하지 않습니다.</string>
   <string name="audio">오디오</string>
   <string name="avatar_cancel">취소</string>
   <string name="avatar_change_avatar">아바타 변경</string>

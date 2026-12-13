@@ -194,6 +194,9 @@
   <string name="assistant_page_top_p_warning">โปรดอย่าแก้ไขค่านี้ เว้นแต่คุณจะรู้ว่ากำลังทำอะไรอยู่</string>
   <string name="assistant_page_use_assistant_avatar">ใช้อวตารผู้ช่วย</string>
   <string name="assistant_page_use_assistant_avatar_desc">ใช้อวตารและชื่อผู้ช่วยแทนอวตารและชื่อโมเดลในการแชท</string>
+  <string name="assistant_page_roleplay_mode">โหมดโรลเพลย์</string>
+  <string name="assistant_page_roleplay_mode_desc">ใช้กฎการบีบอัดและความจำที่เน้นเรื่องเล่าแทนกฎมาตรฐาน</string>
+  <string name="assistant_page_global_memory_roleplay_disabled">ผู้ช่วยโหมดโรลเพลย์ใช้คลังความจำแยกของตัวเอง ไม่แชร์กับผู้อื่น</string>
   <string name="audio">เสียง</string>
   <string name="avatar_cancel">ยกเลิก</string>
   <string name="avatar_change_avatar">เปลี่ยนอวตาร</string>

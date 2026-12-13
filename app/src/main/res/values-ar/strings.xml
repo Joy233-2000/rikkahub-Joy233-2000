@@ -163,6 +163,9 @@
   <string name="assistant_page_top_p_warning">الرجاء عدم تعديل هذه القيمة إلا إذا كنت تعرف ما تفعله</string>
   <string name="assistant_page_use_assistant_avatar">استخدام الصورة الرمزية للمساعد</string>
   <string name="assistant_page_use_assistant_avatar_desc">استخدم صورة واسم المساعد بدلاً من صورة واسم النموذج في المحادثات</string>
+  <string name="assistant_page_roleplay_mode">وضع لعب الأدوار</string>
+  <string name="assistant_page_roleplay_mode_desc">استخدم قواعد ضغط وذاكرة موجّهة للقصة بدلًا من القواعد الافتراضية.</string>
+  <string name="assistant_page_global_memory_roleplay_disabled">مساعدو لعب الأدوار يستخدمون مخزن ذاكرة مستقلًا لا يُشارك مع الآخرين.</string>
   <string name="assistant_page_workspace">مساحة العمل</string>
   <string name="assistant_page_workspace_desc">بعد الربط، يمكن للوكيل استخدام ملفات مساحة العمل هذه وقدرات البيئة المعزولة</string>
   <string name="assistant_page_workspace_unbound">غير مربوطة</string>
