@@ -26,8 +26,8 @@ android {
         applicationId = "me.rerere.rikkahub"
         minSdk = 26
         targetSdk = 37
-        // 上游 3.4.0 用 202，和我们已经发过的 3.3.4-202 撞号，这里往前挪一位，好盖着装
-        versionCode = 203
+        // 上游 3.4.0 用 202，和我们已经发过的 3.3.4-202 撞号，从 203 起往前挪
+        versionCode = 204
         versionName = "3.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
