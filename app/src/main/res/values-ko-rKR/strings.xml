@@ -1562,6 +1562,12 @@ mDNS 주소: .local 호스트네임을 사용하며, IP를 몰라도 같은 네�
   <string name="memory_dream_notification_text">채팅을 기억으로 바꾸는 중</string>
   <string name="assistant_page_memory_dream_now">지금 꿈꾸기</string>
   <string name="assistant_page_memory_dream_retry">다시 시도</string>
+  <string name="assistant_page_memory_rollback_title">마지막 꿈 되돌리기</string>
+  <string name="assistant_page_memory_rollback_action">되돌리기</string>
+  <string name="assistant_page_memory_rollback_summary">%1$s 꿈 직전으로 되돌림 · %2$d개 파일 변경됨</string>
+  <string name="assistant_page_memory_rollback_summary_unfinished">%1$s 꿈 직전으로 되돌림 · 지난번에는 끝까지 실행되지 않음</string>
+  <string name="assistant_page_memory_rollback_confirm">기억 파일을 %1$s 꿈 직전 상태로 되돌립니다. 꿈에서 새로 만든 파일은 삭제되고, 수정된 파일은 이전 내용으로 돌아갑니다. 리콜 인덱스와 일기 블록은 그대로 두며, 고정 상태도 현재대로 유지됩니다. 되돌리기는 한 번만 가능하며 스냅샷은 사용 후 사라집니다.</string>
+  <string name="assistant_page_memory_rollback_failed">되돌리지 못했습니다. 기억은 변경되지 않았으니 다시 시도할 수 있습니다.</string>
   <string name="assistant_page_memory_dream_pending">대기 중인 새 턴: %d</string>
   <string name="assistant_page_memory_dream_scope"> · %1$d턴 / %2$d배치</string>
   <string name="assistant_page_memory_recall_window">회상 창: %1$d개</string>

@@ -1591,6 +1591,12 @@
   <string name="memory_dream_notification_text">กำลังเปลี่ยนแชทของคุณให้เป็นความจำ</string>
   <string name="assistant_page_memory_dream_now">ฝันเลย</string>
   <string name="assistant_page_memory_dream_retry">ลองใหม่</string>
+  <string name="assistant_page_memory_rollback_title">ย้อนกลับความฝันครั้งล่าสุด</string>
+  <string name="assistant_page_memory_rollback_action">ย้อนกลับ</string>
+  <string name="assistant_page_memory_rollback_summary">กลับไปก่อนความฝันเมื่อ %1$s · เปลี่ยนไป %2$d ไฟล์</string>
+  <string name="assistant_page_memory_rollback_summary_unfinished">กลับไปก่อนความฝันเมื่อ %1$s · รอบนั้นทำงานไม่จบ</string>
+  <string name="assistant_page_memory_rollback_confirm">ระบบจะคืนไฟล์ความจำให้เป็นสภาพก่อนความฝันเมื่อ %1$s ไฟล์ที่ความฝันสร้างขึ้นจะถูกลบ ไฟล์ที่ถูกแก้จะกลับไปเป็นข้อความเดิม ดัชนีการเรียกคืนและบล็อกไดอารี่ไม่ถูกแตะต้อง และสถานะปักหมุดคงอยู่ตามเดิม สแนปช็อตนี้ใช้ได้ครั้งเดียว</string>
+  <string name="assistant_page_memory_rollback_failed">ย้อนกลับไม่สำเร็จ ไม่มีอะไรถูกเปลี่ยน ลองอีกครั้งได้</string>
   <string name="assistant_page_memory_dream_pending">เทิร์นใหม่ที่รออยู่: %d</string>
   <string name="assistant_page_memory_dream_hint">เปลี่ยนแชทของคุณเป็นความจำเมื่อแชทหยุดลง</string>
   <string name="assistant_page_memory_dream_failed">การฝันล้มเหลว: %s</string>

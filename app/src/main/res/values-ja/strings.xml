@@ -1562,6 +1562,12 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="memory_dream_notification_text">チャットを記憶に変換しています</string>
   <string name="assistant_page_memory_dream_now">今すぐ夢を見る</string>
   <string name="assistant_page_memory_dream_retry">再試行</string>
+  <string name="assistant_page_memory_rollback_title">前回の夢を取り消す</string>
+  <string name="assistant_page_memory_rollback_action">取り消す</string>
+  <string name="assistant_page_memory_rollback_summary">%1$s の夢の直前に戻す · 変更されたファイル %2$d 件</string>
+  <string name="assistant_page_memory_rollback_summary_unfinished">%1$s の夢の直前に戻す · 前回は完了していません</string>
+  <string name="assistant_page_memory_rollback_confirm">記憶ファイルを %1$s の夢の直前の状態に戻します。夢で新しく作られたファイルは削除され、変更されたファイルは元の内容に戻ります。リコールと日記ブロックは変更せず、ピン留めも現在のままです。取り消しは一度だけで、このスナップショットは使用後に消えます。</string>
+  <string name="assistant_page_memory_rollback_failed">取り消しに失敗しました。記憶は変更されていません。もう一度試せます。</string>
   <string name="assistant_page_memory_dream_pending">待機中の新しいターン: %d</string>
   <string name="assistant_page_memory_dream_scope"> · %1$d ターン / %2$d バッチ</string>
   <string name="assistant_page_memory_recall_window">想起ウィンドウ：%1$d 件</string>

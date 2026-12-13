@@ -1600,6 +1600,12 @@
   <string name="assistant_page_memory_unpin">取消釘選</string>
   <string name="assistant_page_memory_pin_limit">釘選（已達上限）</string>
   <string name="assistant_page_memory_dream_no_backlog">沒有待整理的壓縮塊</string>
+  <string name="assistant_page_memory_rollback_title">撤銷上一次做夢</string>
+  <string name="assistant_page_memory_rollback_action">撤銷</string>
+  <string name="assistant_page_memory_rollback_summary">回到 %1$s 做夢之前 · 那次改了 %2$d 個檔案</string>
+  <string name="assistant_page_memory_rollback_summary_unfinished">回到 %1$s 做夢之前 · 那次沒跑完</string>
+  <string name="assistant_page_memory_rollback_confirm">這會把記憶檔案恢復成 %1$s 做夢之前的樣子：夢之後新建的檔案刪掉，改過的寫回舊內容。召回庫和壓縮塊不受影響，釘選保持現在這樣。撤回之後這份快照就作廢了，只能撤這一次。</string>
+  <string name="assistant_page_memory_rollback_failed">撤銷沒成功，記憶沒有被改動，可以再試一次。</string>
   <string name="assistant_page_memory_dream_failed">做夢失敗：%s</string>
   <string name="assistant_page_memory_dream_no_changes">沒有新內容可記住</string>
   <string name="assistant_page_memory_dream_updated">記憶已更新：%s</string>

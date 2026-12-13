@@ -9,12 +9,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.data.ai.MemoryConsolidationScheduler
 import me.rerere.rikkahub.data.ai.MemoryConsolidationStatus
+import me.rerere.rikkahub.data.ai.MemorySnapshot
+import me.rerere.rikkahub.data.ai.MemorySnapshotStore
 import me.rerere.rikkahub.data.ai.OnnxEmbedder
 import me.rerere.rikkahub.data.ai.RecallVectorStore
 import me.rerere.rikkahub.data.datastore.Settings
@@ -39,6 +43,7 @@ class AssistantDetailVM(
     private val settingsStore: SettingsStore,
     private val memoryRepository: MemoryRepository,
     private val memoryConsolidationScheduler: MemoryConsolidationScheduler,
+    private val memorySnapshotStore: MemorySnapshotStore,
     private val onnxEmbedder: OnnxEmbedder,
     private val recallVectorStore: RecallVectorStore,
     private val filesManager: FilesManager,
@@ -90,8 +95,29 @@ class AssistantDetailVM(
             scope = viewModelScope, started = SharingStarted.Eagerly, initialValue = MemoryConsolidationStatus()
         )
 
+    init {
+        // 做梦结束、换助手都重新读一次：撤销入口只在该出现的时候出现。
+        // 读的是私有目录里的一个小文件，代价可以忽略
+        viewModelScope.launch(Dispatchers.IO) {
+            combine(
+                assistant.map { memoryIdOf(it) }.distinctUntilChanged(),
+                memoryConsolidation,
+            ) { id, _ -> id }.collect { id ->
+                _memorySnapshot.value = memorySnapshotStore.load(id)
+            }
+        }
+    }
+
     /** /recall.md 向量检索的嵌入器状态：开关打开时 UI 据此显示下载进度/就绪/失败 */
     val embedderState: StateFlow<OnnxEmbedder.State> = onnxEmbedder.state
+
+    /** 立即做梦前留下的那份快照；为 null 时记忆页不显示撤销入口 */
+    private val _memorySnapshot = MutableStateFlow<MemorySnapshot?>(null)
+    val memorySnapshot: StateFlow<MemorySnapshot?> = _memorySnapshot.asStateFlow()
+
+    /** 撤销失败的说明。成功或重新点一次时清空 */
+    private val _rollbackFailed = MutableStateFlow(false)
+    val rollbackFailed: StateFlow<Boolean> = _rollbackFailed.asStateFlow()
 
     val providers = settingsStore
         .settingsFlow
@@ -203,6 +229,30 @@ class AssistantDetailVM(
     /** 整理所有待整理的对话，并把整个记忆库清理一遍 */
     fun organizeMemory() {
         memoryConsolidationScheduler.organize(memoryId)
+    }
+
+    /**
+     * 撤销上一次立即做梦：把长期文件整份写回做梦前的样子。
+     *
+     * 抢整理那把锁再动手——梦正在跑的时候撤，后台那一轮紧接着又写回来，等于白撤。
+     * 召回库和压缩块不在快照里，撤不动它们，也不该撤。
+     */
+    fun rollbackMemory() {
+        val id = memoryId
+        _rollbackFailed.value = false
+        viewModelScope.launch(Dispatchers.IO) {
+            val restored = memoryConsolidationScheduler.withRunLock(id) {
+                memorySnapshotStore.restore(id)
+            }
+            if (restored) {
+                // 只留一版：撤回旧的那份就作废了，入口跟着消失
+                memorySnapshotStore.clear(id)
+            } else {
+                // 事务整体回退过，记忆一个字节都没被改；入口留着让用户再试
+                _rollbackFailed.value = true
+            }
+            _memorySnapshot.value = memorySnapshotStore.load(id)
+        }
     }
 
     /** 开关 /recall.md 向量检索；打开时后台准备嵌入器（缺模型就下载），就绪后预嵌当前召回库 */

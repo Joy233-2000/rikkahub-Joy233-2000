@@ -1494,6 +1494,12 @@
   <string name="memory_dream_notification_text">Verwandelt deine Chats in Erinnerungen</string>
   <string name="assistant_page_memory_dream_now">Jetzt träumen</string>
   <string name="assistant_page_memory_dream_retry">Wiederholen</string>
+  <string name="assistant_page_memory_rollback_title">Letzten Traum rückgängig machen</string>
+  <string name="assistant_page_memory_rollback_action">Rückgängig</string>
+  <string name="assistant_page_memory_rollback_summary">Zurück auf direkt vor dem Traum am %1$s · %2$d Datei(en) geändert</string>
+  <string name="assistant_page_memory_rollback_summary_unfinished">Zurück auf direkt vor dem Traum am %1$s · dieser Lauf wurde nie fertig</string>
+  <string name="assistant_page_memory_rollback_confirm">Die Gedächtnisdateien werden auf den Stand direkt vor dem Traum am %1$s zurückgesetzt: vom Traum neu angelegte Dateien werden gelöscht, geänderte bekommen ihren alten Text. Recall-Index und Tagebuchblöcke bleiben unberührt, Angeheftetes bleibt wie jetzt. Der Schnappschuss ist nach einem Rückgängigmachen verbraucht.</string>
+  <string name="assistant_page_memory_rollback_failed">Rückgängig machen fehlgeschlagen. Es wurde nichts geändert — du kannst es erneut versuchen.</string>
   <string name="assistant_page_memory_dream_pending">Neue Turns warten: %d</string>
   <string name="assistant_page_memory_dream_scope"> · %1$d Runden / %2$d Stapel</string>
   <string name="assistant_page_memory_recall_window">Erinnerungsfenster: %1$d Einträge</string>

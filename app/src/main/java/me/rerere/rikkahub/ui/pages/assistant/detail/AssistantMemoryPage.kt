@@ -64,6 +64,7 @@ import me.rerere.rikkahub.Screen
 import me.rerere.rikkahub.data.ai.MemoryBlock
 import me.rerere.rikkahub.data.ai.MemoryConsolidationStatus
 import me.rerere.rikkahub.data.ai.MemoryRecall
+import me.rerere.rikkahub.data.ai.MemorySnapshot
 import me.rerere.rikkahub.data.ai.RECALL_PATH
 import me.rerere.rikkahub.data.ai.blocksToInject
 import me.rerere.rikkahub.data.ai.estimateTokens
@@ -87,6 +88,9 @@ import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.ui.components.RikkaConfirmDialog
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
+import java.time.Instant
+import java.time.ZoneId
+import java.util.Locale
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -112,6 +116,8 @@ fun AssistantMemoryPage(id: String) {
     val assistant by vm.assistant.collectAsStateWithLifecycle()
     val memories by vm.memories.collectAsStateWithLifecycle()
     val consolidation by vm.memoryConsolidation.collectAsStateWithLifecycle()
+    val memorySnapshot by vm.memorySnapshot.collectAsStateWithLifecycle()
+    val rollbackFailed by vm.rollbackFailed.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val embedderState by vm.embedderState.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
@@ -164,7 +170,10 @@ fun AssistantMemoryPage(id: String) {
                     MemoryTab.FILES -> MemoryFilesTab(
                         memories = memories,
                         consolidation = consolidation.takeIf { assistant.enableMemory },
+                        memorySnapshot = memorySnapshot,
+                        rollbackFailed = rollbackFailed,
                         onOrganizeMemory = { vm.organizeMemory() },
+                        onRollbackMemory = { vm.rollbackMemory() },
                         onOpenMemory = { path -> navController.navigate(Screen.MemoryFile(vm.memoryId, path)) },
                         onDeleteMemory = { vm.deleteMemory(it) },
                         onTogglePinned = { vm.setMemoryPinned(it, !it.pinned) },
@@ -416,7 +425,11 @@ private fun MemoryFilesTab(
     memories: List<MemoryFile>,
     // 为 null 时不显示整理入口
     consolidation: MemoryConsolidationStatus?,
+    // 立即做梦前留下的快照；为 null 时不显示撤销入口
+    memorySnapshot: MemorySnapshot?,
+    rollbackFailed: Boolean,
     onOrganizeMemory: () -> Unit,
+    onRollbackMemory: () -> Unit,
     onOpenMemory: (path: String) -> Unit,
     onDeleteMemory: (MemoryFile) -> Unit,
     onTogglePinned: (MemoryFile) -> Unit,
@@ -450,7 +463,10 @@ private fun MemoryFilesTab(
                 MemoryConsolidationSection(
                     status = consolidation,
                     memories = memories,
+                    snapshot = memorySnapshot,
+                    rollbackFailed = rollbackFailed,
                     onOrganize = onOrganizeMemory,
+                    onRollback = onRollbackMemory,
                 )
             }
             Box(modifier = Modifier.weight(1f)) {
@@ -483,7 +499,10 @@ private fun MemoryFilesTab(
             MemoryConsolidationSection(
                 status = consolidation,
                 memories = memories,
+                snapshot = memorySnapshot,
+                rollbackFailed = rollbackFailed,
                 onOrganize = onOrganizeMemory,
+                onRollback = onRollbackMemory,
             )
         }
 
@@ -693,7 +712,10 @@ private fun MemoryFilesTab(
 private fun MemoryConsolidationSection(
     status: MemoryConsolidationStatus,
     memories: List<MemoryFile>,
+    snapshot: MemorySnapshot?,
+    rollbackFailed: Boolean,
     onOrganize: () -> Unit,
+    onRollback: () -> Unit,
 ) {
     val lastRun = status.lastRun
     // 直接数块文件，不用调度器缓存里的计数：块被删掉时那边不会立刻更新，
@@ -701,6 +723,10 @@ private fun MemoryConsolidationSection(
     val pendingBlocks = remember(memories) {
         memories.mapNotNull { MemoryBlock.parse(it) }.count { it.isPending }
     }
+    var confirmRollback by remember { mutableStateOf(false) }
+    // 做梦正在跑的时候不给撤：撤到一半后台又写回来，白撤
+    val rollbackable = snapshot?.takeIf { it.isWorthOffering && !status.running }
+
     CardGroup {
         item(
             headlineContent = { Text(stringResource(R.string.memory_dream_title)) },
@@ -727,7 +753,74 @@ private fun MemoryConsolidationSection(
             headlineContent = { Text(stringResource(R.string.assistant_page_memory_injection_title)) },
             supportingContent = { Text(injectionSummary(memories)) },
         )
+        // 有快照才出现：平时记忆页跟以前一模一样，不用为此单开一个开关
+        if (rollbackable != null) {
+            item(
+                headlineContent = { Text(stringResource(R.string.assistant_page_memory_rollback_title)) },
+                supportingContent = {
+                    // 失败时换成一句说明：事务整体回退过，记忆没被改动，可以再试
+                    Text(
+                        text = if (rollbackFailed) {
+                            stringResource(R.string.assistant_page_memory_rollback_failed)
+                        } else {
+                            rollbackSummary(rollbackable)
+                        },
+                        color = if (rollbackFailed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                },
+                trailingContent = {
+                    TextButton(onClick = { confirmRollback = true }) {
+                        Text(
+                            text = stringResource(R.string.assistant_page_memory_rollback_action),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+            )
+        }
     }
+
+    if (confirmRollback && rollbackable != null) {
+        RikkaConfirmDialog(
+            show = true,
+            title = stringResource(R.string.assistant_page_memory_rollback_title),
+            confirmText = stringResource(R.string.assistant_page_memory_rollback_action),
+            dismissText = stringResource(R.string.cancel),
+            onConfirm = {
+                confirmRollback = false
+                onRollback()
+            },
+            onDismiss = { confirmRollback = false },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.assistant_page_memory_rollback_confirm,
+                        formatSnapshotTime(rollbackable.takenAt),
+                    )
+                )
+            },
+        )
+    }
+}
+
+/** 「回到 12-10 19:20 做梦之前 · 那次改了 4 个文件」。改了几个文件是判断要不要撤的唯一线索 */
+@Composable
+private fun rollbackSummary(snapshot: MemorySnapshot): String {
+    val time = formatSnapshotTime(snapshot.takenAt)
+    return if (snapshot.touchedCount > 0) {
+        stringResource(R.string.assistant_page_memory_rollback_summary, time, snapshot.touchedCount)
+    } else {
+        stringResource(R.string.assistant_page_memory_rollback_summary_unfinished, time)
+    }
+}
+
+private fun formatSnapshotTime(epochMillis: Long): String {
+    val time = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
+    return String.format(Locale.ROOT, "%02d-%02d %02d:%02d", time.monthValue, time.dayOfMonth, time.hour, time.minute)
 }
 
 /** 这次请求会注入哪几块压缩块：块数、覆盖的日期、估算的 token。用来核对注入窗口和召回是否对得上 */

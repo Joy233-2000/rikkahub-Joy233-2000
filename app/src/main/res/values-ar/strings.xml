@@ -1560,6 +1560,12 @@
   <string name="memory_dream_notification_text">جارٍ تحويل محادثاتك إلى ذكريات</string>
   <string name="assistant_page_memory_dream_now">احلم الآن</string>
   <string name="assistant_page_memory_dream_retry">إعادة المحاولة</string>
+  <string name="assistant_page_memory_rollback_title">التراجع عن آخر حلم</string>
+  <string name="assistant_page_memory_rollback_action">تراجع</string>
+  <string name="assistant_page_memory_rollback_summary">العودة إلى ما قبل حلم %1$s · تغيّر %2$d ملف</string>
+  <string name="assistant_page_memory_rollback_summary_unfinished">العودة إلى ما قبل حلم %1$s · تلك الجولة لم تكتمل</string>
+  <string name="assistant_page_memory_rollback_confirm">ستُعاد ملفات الذاكرة إلى حالتها قبل حلم %1$s: تُحذف الملفات التي أنشأها الحلم، وتعود الملفات المعدّلة إلى نصها السابق. لا يتأثر فهرس الاستدعاء ولا كتل اليوميات، وتبقى العلامات كما هي الآن. تُستهلك هذه اللقطة بعد تراجع واحد.</string>
+  <string name="assistant_page_memory_rollback_failed">لم ينجح التراجع. لم يتغيّر شيء — يمكنك المحاولة مرة أخرى.</string>
   <string name="assistant_page_memory_dream_pending">أدوار جديدة في الانتظار: %d</string>
   <string name="assistant_page_memory_dream_scope"> · %1$d دورة / %2$d دفعة</string>
   <string name="assistant_page_memory_recall_window">نافذة الاستدعاء: %1$d عنصر</string>

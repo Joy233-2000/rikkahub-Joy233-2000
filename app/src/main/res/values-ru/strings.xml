@@ -1557,6 +1557,12 @@
   <string name="memory_dream_notification_text">Превращаем ваши чаты в воспоминания</string>
   <string name="assistant_page_memory_dream_now">Запустить сновидение сейчас</string>
   <string name="assistant_page_memory_dream_retry">Повторить</string>
+  <string name="assistant_page_memory_rollback_title">Отменить последний сон</string>
+  <string name="assistant_page_memory_rollback_action">Отменить</string>
+  <string name="assistant_page_memory_rollback_summary">Вернуться к состоянию до сна %1$s · изменено файлов: %2$d</string>
+  <string name="assistant_page_memory_rollback_summary_unfinished">Вернуться к состоянию до сна %1$s · тот запуск не завершился</string>
+  <string name="assistant_page_memory_rollback_confirm">Файлы памяти вернутся к состоянию до сна %1$s: созданные сном файлы будут удалены, изменённые получат прежний текст. Индекс recall и блоки дневника не затрагиваются, закрепление остаётся текущим. Снимок расходуется после одной отмены.</string>
+  <string name="assistant_page_memory_rollback_failed">Отменить не удалось. Ничего не изменено — можно попробовать снова.</string>
   <string name="assistant_page_memory_dream_pending">Новых ходов в ожидании: %d</string>
   <string name="assistant_page_memory_dream_scope"> · %1$d ходов / %2$d пакетов</string>
   <string name="assistant_page_memory_recall_window">Окно воспоминаний: %1$d записей</string>

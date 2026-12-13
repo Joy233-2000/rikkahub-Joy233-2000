@@ -19,6 +19,7 @@ import me.rerere.rikkahub.data.ai.ConversationMetaGenerator
 import me.rerere.rikkahub.data.ai.MemoryConsolidationScheduler
 import me.rerere.rikkahub.data.ai.ProactiveMessageScheduler
 import me.rerere.rikkahub.data.ai.MemoryConsolidator
+import me.rerere.rikkahub.data.ai.MemorySnapshotStore
 import me.rerere.rikkahub.data.ai.RequestLoggingInterceptor
 import me.rerere.rikkahub.data.ai.TranslationHandler
 import me.rerere.rikkahub.data.ai.UsageRecorder
@@ -157,6 +158,16 @@ val dataSourceModule = module {
             worker = get<MemoryConsolidator>(),
             keepAlive = memoryDreamKeepAlive(get<Context>()),
             isAppVisible = { ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
+            snapshots = get(),
+        )
+    }
+
+    // 立即做梦前的记忆库快照：只留一份，用来支撑「撤销上一次做梦」
+    single {
+        MemorySnapshotStore(
+            context = get(),
+            memoryRepository = get(),
+            database = get(),
         )
     }
 

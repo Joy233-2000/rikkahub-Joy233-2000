@@ -148,6 +148,9 @@ class MemoryConsolidationScheduler(
     // 一次整理（自动或手动）的总时长上限：只防连接挂死这类故障，正常整理碰不到它。
     // 超时不是失败重试的开关：已推进的进度都在数据库里，没整理完的轮次保持待整理
     private val runTimeout: Duration = 20.minutes,
+    // 立即做梦前的快照，用来支持「撤销上一次做梦」。自动整理不拍快照；
+    // 为 null 时（测试、或者没有存储环境）功能整体关闭，其他行为不变
+    private val snapshots: MemorySnapshotStore? = null,
 ) {
     private val lock = Any()
 
@@ -283,7 +286,7 @@ class MemoryConsolidationScheduler(
     private suspend fun run(
         memoryId: String,
         manual: Boolean,
-    ): MemoryConsolidationRun? = synchronized(lock) { runLocks.getOrPut(memoryId) { Mutex() } }.withLock {
+    ): MemoryConsolidationRun? = runLockOf(memoryId).withLock {
         // 失败后不自动重试，免得模型一直出错时每次切走应用、离开对话都再调用一遍；
         // 待整理的内容留着，等下一轮对话结束或用户手动触发
         if (!manual && synchronized(lock) { memoryId in failed }) return null
@@ -292,6 +295,9 @@ class MemoryConsolidationScheduler(
         if (!manual && !readyToRun(memoryId)) return null
 
         updateStatus(memoryId) { it.copy(running = true) }
+        // 手动整理才拍快照：自动整理是常态、不该给用户一个随时可点的撤销；
+        // 而且手动整理才是「一次改动整个库」的那个场景
+        if (manual) snapshots?.capture(memoryId)
         var run: MemoryConsolidationRun? = null
         val hold = keepAlive.acquire()
         try {
@@ -328,10 +334,39 @@ class MemoryConsolidationScheduler(
             }
         } finally {
             hold.close()
+            // 先收尾快照再报「不跑了」：界面一看到 running=false 就会去读快照，
+            // 顺序反了会读到还没写明细的那份，撤销入口一直显示「那次没跑完」。
+            // 收尾本身失败（含被取消）只让快照停在「没跑完」，不能让 running 卡在 true
+            runCatching { if (manual) finishSnapshot(memoryId, run) }
             updateStatus(memoryId) { it.copy(running = false, lastRun = run ?: it.lastRun) }
         }
         run
     }
+
+    /**
+     * 收尾快照：动过东西就留下（带改动明细），一个文件都没动就丢掉。
+     *
+     * 出错时一律留下——崩在半路恰恰是最需要回滚的时候，哪怕明细是空的。
+     */
+    private suspend fun finishSnapshot(memoryId: String, run: MemoryConsolidationRun?) {
+        val store = snapshots ?: return
+        val touched = run?.let { it.changedPaths + it.deletedPaths }.orEmpty()
+        if (touched.isEmpty() && run?.error == null) {
+            store.clear(memoryId)
+            return
+        }
+        store.markOutcome(memoryId, touched)
+    }
+
+    /**
+     * 抢某个记忆库的运行锁。回滚要在这把锁里做：梦正在跑的时候把旧内容写回去，
+     * 后台那一轮紧接着又把新的写上来，两边互相覆盖，最后谁也说不清存的是什么。
+     */
+    suspend fun <T> withRunLock(memoryId: String, block: suspend () -> T): T =
+        runLockOf(memoryId).withLock { block() }
+
+    private fun runLockOf(memoryId: String): Mutex =
+        synchronized(lock) { runLocks.getOrPut(memoryId) { Mutex() } }
 
     // 整理一批，失败时记下来并返回带 error 的结果；整理完的对话从待整理列表里拿掉，有剩下的由调用方重新找
     private suspend fun runOnce(
