@@ -62,9 +62,14 @@ class CompressPromptRoleplayTest {
     }
 
     @Test
-    fun `the storyline section asks for one scene per paragraph`() {
+    fun `the storyline section asks for event units with emotional turns`() {
         val prompt = buildCompressPrompt(additionalPrompt = "", locale = "中文", roleplay = true)
-        assertTrue(prompt.contains("按场景分段"))
+        assertTrue(prompt.contains("按事件分段"))
         assertTrue(prompt.contains("段与段之间空一行"))
+        // 情绪和态度变化必须写进经过，不能因为「平实」就把情绪删掉
+        assertTrue(prompt.contains("不要省略情绪和态度的事实"))
+        assertTrue(prompt.contains("情绪转向"))
+        // 文风交给世界书，压缩不再记
+        assertFalse(prompt.contains("文风："))
     }
 }

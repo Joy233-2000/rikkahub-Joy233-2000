@@ -10,8 +10,8 @@ import me.rerere.rikkahub.data.model.MemoryFile
  * 模型只负责「这一段讲的事写成一句话」和「挑出要追加的长期设定」。
  */
 
-/** 一条梗概最多这么长：80 个字，再长就挤占窗口、也不再是一句能一眼看完的梗概 */
-internal const val STORY_DIGEST_MAX_CHARS = 80
+/** 一条梗概最多这么长：120 个字，够装下结果和情绪转折，再长就挤占窗口 */
+internal const val STORY_DIGEST_MAX_CHARS = 120
 
 /** 一次剧情整理最多消化几个块。每块按段落逐个调用，比日常整理贵，所以比 [MAX_BLOCKS_PER_RUN] 小得多 */
 internal const val MAX_STORY_BLOCKS_PER_RUN = 2
@@ -45,17 +45,28 @@ internal fun parseStoryDigestOutput(raw: String): String? {
     return normalizeDigest(body).ifEmpty { null }
 }
 
-/** 去掉模型爱加的「梗概：」前缀、包着的引号，压掉换行，超长的截断 */
-internal fun normalizeDigest(raw: String): String = raw
-    .lineSequence()
-    .joinToString(" ") { it.trim() }
-    .trim()
-    .removePrefix("梗概：")
-    .removePrefix("梗概:")
-    .trim()
-    .trim('“', '”', '"', '「', '」')
-    .trim()
-    .let { if (it.length > STORY_DIGEST_MAX_CHARS) it.take(STORY_DIGEST_MAX_CHARS) else it }
+/** 去掉模型爱加的「梗概：」前缀、包着的引号，压掉换行，超长的在句末截断 */
+internal fun normalizeDigest(raw: String): String {
+    val clean = raw
+        .lineSequence()
+        .joinToString(" ") { it.trim() }
+        .trim()
+        .removePrefix("梗概：")
+        .removePrefix("梗概:")
+        .trim()
+        .trim('“', '”', '"', '「', '」')
+        .trim()
+    return capDigest(clean, STORY_DIGEST_MAX_CHARS)
+}
+
+/** 超长时尽量在最后一个句末标点处收尾，别把结尾的结果和转折拦腰砍掉 */
+private fun capDigest(text: String, max: Int): String {
+    if (text.length <= max) return text
+    val head = text.take(max)
+    val cut = head.indexOfLast { it in "。！？；…" }
+    // 标点太靠前（不到一半）就别按它截，否则会丢掉大半条内容
+    return if (cut >= max / 2) head.substring(0, cut + 1).trimEnd() else head.trimEnd()
+}
 
 /** 模型顺带提出要补进两个长期文件的条目 */
 internal data class StoryAppends(

@@ -149,6 +149,14 @@ class StoryDigestTest {
     }
 
     @Test
+    fun `stripping the current state keeps only what happened`() {
+        val summary = "## 经过\n\n澄把伞塞给他。\n\n## 此刻\n\n场景：雨夜。\n澄还站在门口。"
+        assertEquals("## 经过\n\n澄把伞塞给他。", withoutCurrentState(summary))
+        // 本来就没有「此刻」的总结原样保留
+        assertEquals("## 经过\n\n澄把伞塞给他。", withoutCurrentState("## 经过\n\n澄把伞塞给他。"))
+    }
+
+    @Test
     fun `a batch is only sealed once it is big enough`() {
         val few = listOf(digestOf("2026-12-01-090000", base = 1, count = 10))
         val overflow = few.digestWindow(budgetTokens = entryTokens).overflow

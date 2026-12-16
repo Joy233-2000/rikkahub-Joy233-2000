@@ -4,7 +4,7 @@ import me.rerere.rikkahub.data.model.MemoryFile
 import java.time.LocalDate
 
 /**
- * 剧情梗概：后台把总结「经过」按场景段切开，每段一条 15% 左右、不超过 80 字的梗概。
+ * 剧情梗概：后台把总结「经过」按事件段切开，每段一条约原文 15%、不超过 120 字的梗概。
  *
  * 段落由压缩提示词负责分（一个场景一段、段间空行），程序只按空行切，不再让模型切切片。
  * 梗概文件里只存梗概，不存原文——原文还在 `/diary/<块名>.md` 里，需要时按编号对回去读。
@@ -28,7 +28,7 @@ internal const val DIGEST_RECAP_MIN_ENTRIES = 20
 
 /** 梗概长度的建议区间；只是给后台提示词的口径，硬上限在 StoryConsolidation */
 internal const val DIGEST_MIN_CHARS = 20
-internal const val DIGEST_MAX_CHARS = 80
+internal const val DIGEST_MAX_CHARS = 120
 
 internal const val DIGEST_DIR = "/digest"
 internal const val RECAP_DIR = "/recap"
@@ -40,7 +40,7 @@ data class StoryDigestEntry(
     val block: String,
     /** 全局序号，越大越新。窗口和批次都按它排 */
     val order: Int,
-    /** 这一段的梗概，约原文 15%、最多 80 字 */
+    /** 这一段的梗概，约原文 15%、最多 120 字 */
     val digest: String,
 ) {
     val date: LocalDate get() = blockDateOf(block)
@@ -136,8 +136,10 @@ internal fun List<MemoryFile>.allStoryDigests(): List<StoryDigestEntry> =
 internal fun nextDigestOrder(files: List<MemoryFile>): Int =
     (files.allStoryDigests().maxOfOrNull { it.order } ?: 0) + 1
 
+private val STORY_HEADING = Regex("""(?m)^#{1,3}\s*(.+?)\s*$""")
+
 /**
- * 从总结里取出「经过」的各个场景段：只读 `## 经过`，整节跳过 `## 此刻`。
+ * 从总结里取出「经过」的各个事件段：只读 `## 经过`，整节跳过 `## 此刻`。
  *
  * 段按空行切。模型没按标题写时退一步：有「此刻」就拿它之前的部分，再没有就整篇按段切——
  * 宁可切得粗一点，也不要把这次压缩的记忆整篇丢掉。
@@ -145,7 +147,7 @@ internal fun nextDigestOrder(files: List<MemoryFile>): Int =
 internal fun storyPassagesOf(summary: String): List<String> {
     val text = summary.trim()
     if (text.isEmpty()) return emptyList()
-    val headings = Regex("""(?m)^#{1,3}\s*(.+?)\s*$""").findAll(text).toList()
+    val headings = STORY_HEADING.findAll(text).toList()
     val jingguo = headings.indexOfFirst { it.groupValues[1].startsWith("经过") }
     val section = if (jingguo >= 0) {
         val start = headings[jingguo].range.last + 1
@@ -158,6 +160,22 @@ internal fun storyPassagesOf(summary: String): List<String> {
     return section.split(Regex("""\n\s*\n"""))
         .map { it.trim() }
         .filter { it.isNotEmpty() }
+}
+
+/**
+ * 去掉总结里的「此刻」一节，只留「经过」。
+ *
+ * 多篇总结一起注入时只给最新的一篇保留「此刻」：那时的人物状态和关系早过时了，
+ * 留着不止白占 token，还会和最新状态打架，让模型分不清哪个才是现在。
+ */
+internal fun withoutCurrentState(summary: String): String {
+    val text = summary.trim()
+    val headings = STORY_HEADING.findAll(text).toList()
+    val cike = headings.indexOfFirst { it.groupValues[1].startsWith("此刻") }
+    if (cike < 0) return text
+    val start = headings[cike].range.first
+    val end = headings.getOrNull(cike + 1)?.range?.first ?: text.length
+    return text.removeRange(start, end).trim()
 }
 
 /**

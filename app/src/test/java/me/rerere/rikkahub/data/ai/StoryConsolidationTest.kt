@@ -36,14 +36,22 @@ class StoryConsolidationTest {
     }
 
     @Test
-    fun `digests get cleaned and capped at eighty chars`() {
+    fun `digests get cleaned and capped at one hundred twenty chars`() {
         assertEquals("澄把伞给了对方", normalizeDigest("梗概：澄把伞给了对方"))
         assertEquals("澄把伞给了对方", normalizeDigest("“澄把伞给了对方”"))
         assertEquals("澄把伞给了对方 然后走了", normalizeDigest("澄把伞给了对方\n然后走了"))
 
         val long = "字".repeat(STORY_DIGEST_MAX_CHARS + 50)
         assertEquals(STORY_DIGEST_MAX_CHARS, normalizeDigest(long).length)
-        assertEquals(80, STORY_DIGEST_MAX_CHARS)
+        assertEquals(120, STORY_DIGEST_MAX_CHARS)
+    }
+
+    @Test
+    fun `an overlong digest is cut at the last sentence end instead of mid-sentence`() {
+        val long = "字".repeat(80) + "。" + "尾".repeat(60)
+        val capped = normalizeDigest(long)
+        assertEquals("字".repeat(80) + "。", capped)
+        assertTrue(capped.length <= STORY_DIGEST_MAX_CHARS)
     }
 
     @Test

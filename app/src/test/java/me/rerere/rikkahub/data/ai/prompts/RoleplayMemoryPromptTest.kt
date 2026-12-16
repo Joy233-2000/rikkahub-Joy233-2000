@@ -102,6 +102,27 @@ class RoleplayMemoryPromptTest {
     }
 
     @Test
+    fun `only the newest summary keeps its current state section`() {
+        val older = block(
+            "2026-12-01-090000",
+            pending = false,
+            body = "## 经过\n\n旧的经过。\n\n## 此刻\n\n旧的快照不该出现。",
+        )
+        val newer = block(
+            "2026-12-08-090000",
+            pending = false,
+            body = "## 经过\n\n新的经过。\n\n## 此刻\n\n新的快照要保留。",
+        )
+        val prompt = buildRoleplayMemoryPrompt(listOf(profile(), older, newer))
+
+        assertTrue(prompt.contains("旧的经过。"))
+        assertFalse(prompt.contains("旧的快照不该出现。"))
+        assertTrue(prompt.contains("新的经过。"))
+        assertTrue(prompt.contains("新的快照要保留。"))
+        assertTrue(prompt.contains("只有最新一篇保留「此刻」"))
+    }
+
+    @Test
     fun `a pending block beyond the latest two is still injected whole as a fallback`() {
         val prompt = buildRoleplayMemoryPrompt(
             listOf(
