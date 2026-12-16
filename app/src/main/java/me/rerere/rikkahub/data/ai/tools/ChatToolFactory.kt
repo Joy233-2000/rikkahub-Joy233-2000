@@ -84,6 +84,8 @@ class ChatToolFactory(
                         writeHint = MEMORY_CHAT_WRITE_HINT,
                         // 召回库由后台整理独占；主对话只维护 profile/preferences/topics
                         allowRecallWrite = false,
+                        // 剧情模式的梗概只有一句话，细节要回日记原文追溯；日常模式仍不给读
+                        allowDiaryRead = assistant.roleplayMode,
                         onRecallWrite = {
                             if (settings.vectorRecallEnabled) {
                                 recallVectorStore.syncAfterConsolidation(assistant.memoryId)

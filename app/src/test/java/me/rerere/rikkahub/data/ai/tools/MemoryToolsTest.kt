@@ -196,6 +196,44 @@ class MemoryToolsTest {
     }
 
     @Test
+    fun `roleplay mode may read diary originals but still cannot write them`() = runBlocking {
+        repository.writeFile("assistant", "/diary/2026-12-10-143012.md", "---\nname: 2026-12-10-143012\n---\n原文")
+        val dailyTools = buildMemoryTools(repository, "assistant").associateBy { it.name }
+        val roleplayTools = buildMemoryTools(repository, "assistant", allowDiaryRead = true).associateBy { it.name }
+
+        suspend fun callWith(
+            tools: Map<String, me.rerere.ai.core.Tool>,
+            name: String,
+            args: JsonObjectBuilder.() -> Unit,
+        ): JsonObject {
+            val output = tools.getValue(name).execute(buildJsonObject(args))
+            return Json.parseToJsonElement((output.single() as UIMessagePart.Text).text).jsonObject
+        }
+
+        // 日常模式仍然读不到日记
+        val dailyRead = callWith(dailyTools, MemoryToolNames.READ) {
+            put("path", "/diary/2026-12-10-143012.md")
+        }
+        assertTrue(dailyRead.getValue("files").jsonArray.isEmpty())
+        assertEquals(listOf("/diary/2026-12-10-143012.md"), dailyRead.getValue("not_found").jsonArray.map { it.jsonPrimitive.content })
+
+        // 剧情模式能读原文
+        val roleplayRead = callWith(roleplayTools, MemoryToolNames.READ) {
+            put("path", "/diary/2026-12-10-143012.md")
+        }
+        val file = roleplayRead.getValue("files").jsonArray.single().jsonObject
+        assertTrue(file.string("content")!!.contains("原文"))
+
+        // 写仍然被拒
+        val write = callWith(roleplayTools, MemoryToolNames.WRITE) {
+            put("path", "/diary/2026-12-10-143012.md")
+            put("content", "改")
+            put("if_version", "new")
+        }
+        assertTrue(write.string("error")!!.contains("written by the system only"))
+    }
+
+    @Test
     fun `the diary directory is written by the system only`() = runBlocking {
         // 日记目录里的文件会被当成压缩块注入上下文，模型自己造一个出来就没人能追溯它的来源
         val written = call(MemoryToolNames.WRITE) {

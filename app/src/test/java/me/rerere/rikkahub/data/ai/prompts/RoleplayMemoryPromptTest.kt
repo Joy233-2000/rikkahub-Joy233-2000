@@ -18,6 +18,11 @@ class RoleplayMemoryPromptTest {
         "---\nname: profile\ntitle: 玩家\n---\n玩家扮演一名在雨夜赶路的旅人。",
     )
 
+    private fun block(name: String, pending: Boolean, body: String) = file(
+        "/diary/$name.md",
+        "---\nname: $name\nstatus: ${if (pending) "pending" else "digested"}\n---\n$body",
+    )
+
     /** 块名带日期，覆盖范围的终点也落在同一天，注入时标出来的日期才对得上 */
     private fun pendingBlock(): MemoryFile {
         val at = java.time.LocalDate.of(2026, 12, 8)
@@ -29,13 +34,9 @@ class RoleplayMemoryPromptTest {
         )
     }
 
-    private fun digest() = file(
-        "/digest/2026-12-01-090000.md",
-        composeStoryDigest(
-            block = "2026-12-01-090000",
-            baseOrder = 3,
-            pairs = listOf("澄在雨里把伞塞给他" to "澄把伞塞给他，自己淋着回了宿舍"),
-        ),
+    private fun digest(block: String, base: Int, digests: List<String>) = file(
+        "/digest/$block.md",
+        composeStoryDigest(block = block, baseOrder = base, digests = digests),
     )
 
     private fun recap() = file(
@@ -52,26 +53,67 @@ class RoleplayMemoryPromptTest {
     }
 
     @Test
-    fun `recap, digest and the pending summary are all injected`() {
-        val prompt = buildRoleplayMemoryPrompt(listOf(profile(), recap(), digest(), pendingBlock()))
+    fun `recap, digest and the latest summary are all injected`() {
+        val prompt = buildRoleplayMemoryPrompt(
+            listOf(
+                profile(),
+                recap(),
+                block("2026-11-20-090000", pending = false, body = "更早的正文不该出现。"),
+                digest("2026-11-20-090000", 3, listOf("澄把伞塞给他，自己淋着回了宿舍")),
+                block("2026-12-01-090000", pending = false, body = "中间那块的正文。"),
+                pendingBlock(),
+            )
+        )
         assertTrue(prompt.contains("更早的时候，两人刚认识。"))
-        // 梗概带切片编号，模型靠它追溯原文；组上那一行给出原文文件，编号才不会是个死字符串
+        // 梗概带编号，模型靠它追溯原文；组上那一行给出原文文件（日记原文，不是梗概文件）
         assertTrue(prompt.contains("澄把伞塞给他，自己淋着回了宿舍"))
         assertTrue(prompt.contains("↳ S-0003"))
-        assertTrue(prompt.contains("· /digest/2026-12-01-090000.md"))
-        // 待整理的总结整篇给
+        assertTrue(prompt.contains("· /diary/2026-11-20-090000.md"))
+        assertFalse(prompt.contains("更早的正文不该出现。"))
+        // 最新两块整篇给
+        assertTrue(prompt.contains("<latest_summary date=\"2026-12-01\">"))
+        assertTrue(prompt.contains("中间那块的正文。"))
         assertTrue(prompt.contains("<latest_summary date=\"2026-12-08\">"))
         assertTrue(prompt.contains("澄把伞塞给了他。"))
     }
 
     @Test
-    fun `already digested blocks are represented by the digest, not repeated in full`() {
-        val digested = file(
-            "/diary/2026-11-20-090000.md",
-            "---\nname: 2026-11-20-090000\nstatus: digested\n---\n这段正文不该再出现。",
+    fun `the latest two blocks are injected whole and their digests stay out of the window`() {
+        val prompt = buildRoleplayMemoryPrompt(
+            listOf(
+                profile(),
+                block("2026-11-20-090000", pending = false, body = "最早那块的正文。"),
+                digest("2026-11-20-090000", 1, listOf("最早那块的一条梗概")),
+                block("2026-12-01-090000", pending = false, body = "最新前一块的正文。"),
+                digest("2026-12-01-090000", 2, listOf("不该出现的第二条梗概")),
+                block("2026-12-08-090000", pending = false, body = "最新那块的正文。"),
+                digest("2026-12-08-090000", 3, listOf("不该出现的第三条梗概")),
+            )
         )
-        val prompt = buildRoleplayMemoryPrompt(listOf(profile(), digested))
-        assertFalse(prompt.contains("这段正文不该再出现。"))
+        assertTrue(prompt.contains("最新前一块的正文。"))
+        assertTrue(prompt.contains("最新那块的正文。"))
+        assertFalse(prompt.contains("最早那块的正文。"))
+        // 最新两块的梗概从窗口排除，避免和整篇正文重复
+        assertFalse(prompt.contains("不该出现的第二条梗概"))
+        assertFalse(prompt.contains("不该出现的第三条梗概"))
+        // 更早的块靠梗概代表
+        assertTrue(prompt.contains("最早那块的一条梗概"))
+        assertTrue(prompt.contains("↳ S-0001"))
+    }
+
+    @Test
+    fun `a pending block beyond the latest two is still injected whole as a fallback`() {
+        val prompt = buildRoleplayMemoryPrompt(
+            listOf(
+                profile(),
+                block("2026-11-20-090000", pending = true, body = "很早以前没整理的正文。"),
+                digest("2026-11-20-090000", 1, listOf("这条梗概不该出现")),
+                block("2026-12-01-090000", pending = false, body = "中间块的正文。"),
+                block("2026-12-08-090000", pending = false, body = "最新块的正文。"),
+            )
+        )
+        assertTrue(prompt.contains("很早以前没整理的正文。"))
+        assertFalse(prompt.contains("这条梗概不该出现"))
     }
 
     @Test
@@ -79,7 +121,7 @@ class RoleplayMemoryPromptTest {
         val prompt = buildRoleplayMemoryPrompt(listOf(profile()))
         assertTrue(prompt.contains("不用等玩家开口"))
         assertTrue(prompt.contains("按编号找原文"))
-        assertTrue(prompt.contains("/digest/"))
+        assertTrue(prompt.contains("/diary/"))
         assertTrue(prompt.contains("搜："))
         // 剧情模式没有清单，也没有「关于用户的记录」这种陪伴式说法
         assertFalse(prompt.contains("<memory_listing>"))

@@ -25,10 +25,10 @@ import me.rerere.rikkahub.data.ai.prompts.MemoryConsolidationConversation
 import me.rerere.rikkahub.data.ai.prompts.STORY_RECAP_CONTINUE_NOTE
 import me.rerere.rikkahub.data.ai.prompts.STORY_RECAP_MIN_CHARS
 import me.rerere.rikkahub.data.ai.prompts.STORY_RECAP_PROMPT
-import me.rerere.rikkahub.data.ai.prompts.STORY_SLICE_PROMPT
+import me.rerere.rikkahub.data.ai.prompts.STORY_DIGEST_PROMPT
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryConsolidationInput
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryConsolidationPrompt
-import me.rerere.rikkahub.data.ai.prompts.buildStorySliceInput
+import me.rerere.rikkahub.data.ai.prompts.buildStoryDigestInput
 import me.rerere.rikkahub.data.ai.tools.buildMemoryTools
 import me.rerere.rikkahub.data.ai.tools.dialogueMessages
 import me.rerere.rikkahub.data.ai.tools.memoryWritePath
@@ -197,7 +197,7 @@ class MemoryConsolidator(
         val files = memoryRepository.getFiles(memoryId)
         val blocks = files.mapNotNull { MemoryBlock.parse(it) }
 
-        // 剧情记忆走另一条管线：压缩块 → 切片 + 梗概 → 固化前情提要。
+        // 剧情记忆走另一条管线：压缩块按场景段切 → 每段一条梗概 → 溢出固化成前情提要。
         // 日常那套的产物是 recall 条目和 topics 文件，剧情模式下这两样都不注入，写了也用不上
         if (assistants.all { it.roleplayMode }) {
             return consolidateStory(memoryId, settings, assistants, files, blocks, fullReview, conversationIds)
@@ -333,11 +333,12 @@ class MemoryConsolidator(
     }
 
     /**
-     * 剧情模式的整理：压缩块 → 切片 + 梗概 → 溢出条目固化成前情提要。
+     * 剧情模式的整理：压缩块的「经过」按场景段切开 → 每段写一条梗概 → 溢出条目固化成前情提要。
      *
      * 和日常整理最大的不同是**不回原文**：日常那套要按块的起止时间回对话里捞消息，
      * 一次压缩几十轮就得重读几十轮；这里只读那篇总结，成本差一个量级。
      *
+     * 切段由程序按空行做，粒度跟着压缩时写的场景段走；模型只负责逐段写一句梗概。
      * 两段都是一次纯文本调用，不给工具。产出由程序落盘——编号、顺序、窗口滚动
      * 都是程序逻辑，交给模型写一定会乱。
      */
@@ -352,8 +353,8 @@ class MemoryConsolidator(
     ): MemoryConsolidationRun? {
         val pending = blocks.pendingBlocks().selectForRun(conversationIds, MAX_STORY_BLOCKS_PER_RUN)
         val recapReady = storyRecapBatch(
-            overflow = initialFiles.digestWindow().overflow,
-            absorbedUpTo = initialFiles.absorbedSliceOrder(),
+            overflow = initialFiles.roleplayDigestWindow().overflow,
+            absorbedUpTo = initialFiles.absorbedDigestOrder(),
         ).isNotEmpty()
         // 没有新块、也没有攒够一批的溢出条目：什么都不做
         if (pending.isEmpty() && !recapReady) return null
@@ -369,27 +370,46 @@ class MemoryConsolidator(
         val touched = mutableListOf<String>()
 
         for (block in pending) {
-            val raw = storyCall(
-                memoryId = memoryId,
-                model = model,
-                providerSetting = providerSetting,
-                level = configuredLevel,
-                systemPrompt = STORY_SLICE_PROMPT,
-                input = buildStorySliceInput(block.summary),
-                settings = settings,
-            )
-            val drafts = parseStoryDigestOutput(raw)
-            if (drafts.isEmpty()) {
-                // 一对都没解出来：不盖章，块保持待整理，下一轮重试。
-                // 盖了章就没有第二次机会，等于这段剧情在长期记忆里凭空消失
-                Logging.log(TAG, "story: ${block.name} 没有解出切片，留着下轮重试")
+            // 程序按空行切开「经过」，一个场景段一条梗概；「此刻」整节跳过
+            val passages = storyPassagesOf(block.summary)
+            if (passages.isEmpty()) {
+                Logging.log(TAG, "story: ${block.name} 的「经过」是空的，留着下轮重试")
                 continue
             }
+            val digests = mutableListOf<String>()
+            val profileLines = mutableListOf<String>()
+            val preferenceLines = mutableListOf<String>()
+            var complete = true
+            for (passage in passages) {
+                val raw = storyCall(
+                    memoryId = memoryId,
+                    model = model,
+                    providerSetting = providerSetting,
+                    level = configuredLevel,
+                    systemPrompt = STORY_DIGEST_PROMPT,
+                    input = buildStoryDigestInput(passage),
+                    settings = settings,
+                )
+                val digest = parseStoryDigestOutput(raw)
+                if (digest == null) {
+                    // 有一段没解出来：整块不盖章、不落盘，留着下轮重试。
+                    // 少一段会让后面所有编号和段落错位，比晚一轮严重得多
+                    Logging.log(TAG, "story: ${block.name} 有一段没解出梗概，整块留着下轮重试")
+                    complete = false
+                    break
+                }
+                digests += digest
+                val appended = parseStoryAppendOutput(raw)
+                profileLines += appended.profile
+                preferenceLines += appended.preferences
+            }
+            if (!complete) continue
+
             val path = digestPathOf(block.name)
             val content = composeStoryDigest(
                 block = block.name,
-                baseOrder = nextSliceOrder(files),
-                pairs = drafts.map { it.text to it.digest },
+                baseOrder = nextDigestOrder(files),
+                digests = digests,
             )
             when (val result = memoryRepository.writeFile(memoryId, path, content)) {
                 is MemoryWriteResult.Success -> {
@@ -403,13 +423,16 @@ class MemoryConsolidator(
                 }
             }
             // 顺带补的两行：只追加、不改写。后台最容易出的错就是整篇重写
-            touched += applyStoryAppends(memoryId, parseStoryAppendOutput(raw))
+            touched += applyStoryAppends(
+                memoryId,
+                StoryAppends(profile = profileLines, preferences = preferenceLines),
+            )
             files = memoryRepository.getFiles(memoryId)
         }
 
         // 溢出的条目攒够一批就固化成一段：写一次，之后不再改动
-        val window = files.digestWindow()
-        val batch = storyRecapBatch(window.overflow, files.absorbedSliceOrder())
+        val window = files.roleplayDigestWindow()
+        val batch = storyRecapBatch(window.overflow, files.absorbedDigestOrder())
         if (batch.isNotEmpty()) {
             val seq = nextRecapSeq(files)
             val input = buildRecapInput(batch) +

@@ -65,6 +65,9 @@ const val MEMORY_CHAT_WRITE_HINT =
  * 不让模型自己写日期。
  *
  * [recallBlockName] 是产出这批条目的压缩块名，会挂在每行末尾。主对话不写 recall，所以不传。
+ *
+ * [allowDiaryRead] 为 true 时（剧情模式）允许读 `/diary/` 下的总结原文：梗概只存一句话，
+ * 细节要靠读原文追溯。写 `/diary/` 仍然一律拒绝。
  */
 fun buildMemoryTools(
     repository: MemoryRepository,
@@ -74,6 +77,7 @@ fun buildMemoryTools(
     allowRecallWrite: Boolean = true,
     recallStampDate: LocalDate = LocalDate.now(),
     recallBlockName: String? = null,
+    allowDiaryRead: Boolean = false,
 ): List<Tool> = listOf(
     Tool(
         name = MemoryToolNames.READ,
@@ -109,8 +113,9 @@ fun buildMemoryTools(
             val inContext = mutableListOf<MemoryFile>()
             val notFound = mutableListOf<String>()
             paths.distinct().forEach { path ->
-                // 日记由压缩写入、由后台整理整段消费；召回库只由检索注入，两者都不给对话模型读
-                if (isDiary(path) || isRecall(path)) {
+                // 日记由压缩写入、由后台整理整段消费；日常模式不给对话模型读。
+                // 剧情模式例外：梗概只存一句话，细节要回日记原文里追溯
+                if ((isDiary(path) && !allowDiaryRead) || isRecall(path)) {
                     notFound.add(path)
                     return@forEach
                 }

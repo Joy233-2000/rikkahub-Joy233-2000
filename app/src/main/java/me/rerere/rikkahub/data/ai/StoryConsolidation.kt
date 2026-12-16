@@ -6,53 +6,43 @@ import me.rerere.rikkahub.data.model.MemoryFile
 /**
  * 剧情模式后台整理的纯逻辑：模型输出的解析、落盘格式的组装。
  *
- * 分成这一步是有意的：编号、顺序、窗口滚动这些是程序的事，不该交给模型。
- * 模型只负责「切哪几刀、每刀一句话」，然后由这里拼成文件。
+ * 分成这一步是有意的：编号、顺序、切段这些是程序的事，不该交给模型。
+ * 模型只负责「这一段讲的事写成一句话」和「挑出要追加的长期设定」。
  */
 
-/** 一条梗概最多这么长；模型偶尔会写成一整段，超出的截掉，别让窗口被一条吃掉 */
-internal const val STORY_DIGEST_MAX_CHARS = 200
+/** 一条梗概最多这么长：80 个字，再长就挤占窗口、也不再是一句能一眼看完的梗概 */
+internal const val STORY_DIGEST_MAX_CHARS = 80
 
-/** 一次剧情整理最多消化几个块。每块一次调用，比日常整理贵，所以比 [MAX_BLOCKS_PER_RUN] 小得多 */
+/** 一次剧情整理最多消化几个块。每块按段落逐个调用，比日常整理贵，所以比 [MAX_BLOCKS_PER_RUN] 小得多 */
 internal const val MAX_STORY_BLOCKS_PER_RUN = 2
+
+/** 自动整理的块数门槛：攒两块再跑一次（剧情模式与日常模式统一） */
+internal const val MIN_BLOCKS_TO_RUN = 2
 
 /**
  * 这个记忆库自动整理的最低块数。
  *
- * 剧情模式是 1：一块就是一大段剧情，压着不切会让那篇总结一直整篇占着上下文。
- * 日常模式是 2：一次整理要整份重发记忆库，为一块单独跑不划算，块留着照样全量注入。
- * 混合库按日常走——剧情库不该和日常助手共用，界面上也拦了。
+ * 剧情模式和日常模式都是 2：最新的两块本来就会整篇注入，攒够两块一起整理，
+ * 不必每来一块就单独跑一轮。混合库也按 2 走——剧情库不该和日常助手共用，界面上也拦了。
  */
-internal fun minBlocksFor(assistants: List<Assistant>): Int =
-    if (assistants.isNotEmpty() && assistants.all { it.roleplayMode }) 1 else 2
+@Suppress("UNUSED_PARAMETER")
+internal fun minBlocksFor(assistants: List<Assistant>): Int = MIN_BLOCKS_TO_RUN
 
 internal fun digestPathOf(block: String): String = "$DIGEST_DIR/$block.md"
 
-/** 模型切出来的一片：原文照抄 + 一句梗概 */
-internal data class StorySliceDraft(
-    val text: String,
-    val digest: String,
-)
-
-private val SLICE_TAG = Regex("""<slice>\s*(.*?)\s*</slice>""", RegexOption.DOT_MATCHES_ALL)
 private val DIGEST_TAG = Regex("""<digest>\s*(.*?)\s*</digest>""", RegexOption.DOT_MATCHES_ALL)
 private val PROFILE_TAG = Regex("""<profile_append>\s*(.*?)\s*</profile_append>""", RegexOption.DOT_MATCHES_ALL)
 private val PREFERENCES_TAG = Regex("""<preferences_append>\s*(.*?)\s*</preferences_append>""", RegexOption.DOT_MATCHES_ALL)
 
 /**
- * 从模型输出里取出（切片原文，梗概）对。
+ * 从一次逐段调用的输出里取出一条梗概；没按标签写或者写成空时返回 null。
  *
- * 两个标签分别抓再按出现顺序配对：模型偶尔会把 digest 写在 slice 前面，
- * 或者漏掉一对里的一个。数量对不齐时取较短的一边，丢掉配不上的尾巴。
+ * 返回 null 时调用方不给这个块盖章，整块留到下一轮重做——编号要和段落顺序一一对应，
+ * 缺一段就会让后面的编号全部错位。
  */
-internal fun parseStoryDigestOutput(raw: String): List<StorySliceDraft> {
-    val slices = SLICE_TAG.findAll(raw).map { it.groupValues[1].trim() }.toList()
-    val digests = DIGEST_TAG.findAll(raw).map { it.groupValues[1].trim() }.toList()
-    return slices.zip(digests).mapNotNull { (text, digest) ->
-        val cleanDigest = normalizeDigest(digest)
-        if (text.isEmpty() || cleanDigest.isEmpty()) return@mapNotNull null
-        StorySliceDraft(text = text, digest = cleanDigest)
-    }
+internal fun parseStoryDigestOutput(raw: String): String? {
+    val body = DIGEST_TAG.find(raw)?.groupValues?.get(1) ?: return null
+    return normalizeDigest(body).ifEmpty { null }
 }
 
 /** 去掉模型爱加的「梗概：」前缀、包着的引号，压掉换行，超长的截断 */
@@ -113,14 +103,14 @@ internal fun cleanRecapText(raw: String): String = raw
     .let { if (it.length > RECAP_MAX_CHARS) it.take(RECAP_MAX_CHARS) else it }
 
 /** 固化时给模型看的输入：编号 + 当天 + 梗概，按时间正序 */
-internal fun buildRecapInput(batch: List<StorySlice>): String = buildString {
+internal fun buildRecapInput(batch: List<StoryDigestEntry>): String = buildString {
     appendLine("下面是已经不在最近上下文窗口里的剧情梗概，按时间从旧到新排列。")
     appendLine()
-    batch.forEach { slice ->
-        appendLine("- ${slice.id}（${slice.date}）${slice.digest}")
+    batch.forEach { entry ->
+        appendLine("- ${entry.id}（${entry.date}）${entry.digest}")
     }
 }
 
-/** 切片和梗概已经落盘、但对应的块还没翻状态时，用这个判断它有没有被消化过 */
+/** 梗概已经落盘、但对应的块还没翻状态时，用这个判断它有没有被消化过 */
 internal fun hasStoryDigest(files: List<MemoryFile>, block: String): Boolean =
     files.any { it.path == digestPathOf(block) }

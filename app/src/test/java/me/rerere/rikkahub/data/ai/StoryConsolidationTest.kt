@@ -15,86 +15,40 @@ import org.junit.Test
 class StoryConsolidationTest {
 
     @Test
-    fun `slices and digests pair up in order`() {
+    fun `a digest tag is read and cleaned`() {
         val raw = """
-            好的，下面是切片。
+            好的，下面是梗概。
 
-            <slice>
-            澄把伞塞给了他，说自己用不上。
-            </slice>
             <digest>
-            澄把伞给了对方，理由是对方有伞，她自己用不上。
-            </digest>
-
-            <slice>
-            两人约在药店门口碰面。
-            </slice>
-            <digest>
-            澄和对方约定在药店门口碰面。
+            澄把伞塞给他，说自己用不上，然后淋雨回了宿舍。
             </digest>
         """.trimIndent()
 
-        val drafts = parseStoryDigestOutput(raw)
-        assertEquals(2, drafts.size)
-        assertEquals("澄把伞塞给了他，说自己用不上。", drafts[0].text)
-        assertTrue(drafts[0].digest.startsWith("澄把伞给了对方"))
-        assertEquals("两人约在药店门口碰面。", drafts[1].text)
+        assertEquals("澄把伞塞给他，说自己用不上，然后淋雨回了宿舍。", parseStoryDigestOutput(raw))
+        assertEquals("一句话", parseStoryDigestOutput("<digest>梗概：一句话</digest>"))
     }
 
     @Test
-    fun `a digest written before its slice still pairs by order`() {
-        // 模型偶尔把 digest 提到 slice 前面写；两路分别抓再按顺序配对，所以不会错位
-        val raw = """
-            <digest>第一件事的梗概</digest>
-            <slice>第一件事的原文</slice>
-            <digest>第二件事的梗概</digest>
-            <slice>第二件事的原文</slice>
-        """.trimIndent()
-
-        val drafts = parseStoryDigestOutput(raw)
-        assertEquals(2, drafts.size)
-        assertEquals("第一件事的原文", drafts[0].text)
-        assertEquals("第一件事的梗概", drafts[0].digest)
-        assertEquals("第二件事的原文", drafts[1].text)
+    fun `an output without a proper tag yields no digest`() {
+        assertNull(parseStoryDigestOutput("模型没按格式来，写了一段散文"))
+        assertNull(parseStoryDigestOutput("<digest></digest>"))
+        assertNull(parseStoryDigestOutput("<digest>   </digest>"))
     }
 
     @Test
-    fun `unpaired tags are dropped instead of shifting the rest`() {
-        val raw = """
-            <slice>有原文但没梗概</slice>
-            <slice>第二片原文</slice>
-            <digest>第二片梗概</digest>
-            <slice>第三片只有原文</slice>
-        """.trimIndent()
-
-        // 3 片原文、1 条梗概：按顺序配对只会成功一对，剩下的尾巴丢掉。
-        // 宁可少一条，也不要把第三片的原文配到第一片的梗概上
-        val drafts = parseStoryDigestOutput(raw)
-        assertEquals(1, drafts.size)
-        assertEquals("有原文但没梗概", drafts[0].text)
-        assertEquals("第二片梗概", drafts[0].digest)
-    }
-
-    @Test
-    fun `digests get cleaned and capped`() {
+    fun `digests get cleaned and capped at eighty chars`() {
         assertEquals("澄把伞给了对方", normalizeDigest("梗概：澄把伞给了对方"))
         assertEquals("澄把伞给了对方", normalizeDigest("“澄把伞给了对方”"))
         assertEquals("澄把伞给了对方 然后走了", normalizeDigest("澄把伞给了对方\n然后走了"))
 
         val long = "字".repeat(STORY_DIGEST_MAX_CHARS + 50)
         assertEquals(STORY_DIGEST_MAX_CHARS, normalizeDigest(long).length)
-    }
-
-    @Test
-    fun `nothing usable in the output yields no slices`() {
-        assertTrue(parseStoryDigestOutput("模型没按格式来，写了一段散文").isEmpty())
-        assertTrue(parseStoryDigestOutput("<slice></slice><digest></digest>").isEmpty())
+        assertEquals(80, STORY_DIGEST_MAX_CHARS)
     }
 
     @Test
     fun `appends are parsed into list lines`() {
         val raw = """
-            <slice>原文</slice>
             <digest>梗概</digest>
             <profile_append>
             - 澄是镇上药店的学徒
@@ -115,7 +69,7 @@ class StoryConsolidationTest {
 
     @Test
     fun `no append section means nothing to write`() {
-        val appends = parseStoryAppendOutput("<slice>原文</slice><digest>梗概</digest>")
+        val appends = parseStoryAppendOutput("<digest>梗概</digest>")
         assertTrue(appends.isEmpty)
     }
 
@@ -149,11 +103,9 @@ class StoryConsolidationTest {
     }
 
     @Test
-    fun `story stores cut one block at a time`() {
-        assertEquals(1, minBlocksFor(listOf(Assistant(roleplayMode = true))))
-        // 日常模式攒两块再跑，省一次重发记忆库
+    fun `story and daily stores both wait for two blocks`() {
+        assertEquals(2, minBlocksFor(listOf(Assistant(roleplayMode = true))))
         assertEquals(2, minBlocksFor(listOf(Assistant())))
-        // 混合库按日常走：剧情库不该和日常助手共用
         assertEquals(2, minBlocksFor(listOf(Assistant(roleplayMode = true), Assistant())))
         assertEquals(2, minBlocksFor(emptyList()))
     }

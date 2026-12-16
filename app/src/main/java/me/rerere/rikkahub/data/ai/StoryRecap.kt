@@ -55,7 +55,7 @@ internal fun composeStoryRecap(
     appendLine("---")
     appendLine("name: recap-" + seq.toString().padStart(4, '0'))
     appendLine("title: 前情提要 ${seq.toString().padStart(2, '0')}")
-    appendLine("description: 覆盖 " + sliceIdOf(fromOrder) + " 到 " + sliceIdOf(toOrder) + "，共 $count 条")
+    appendLine("description: 覆盖 " + digestIdOf(fromOrder) + " 到 " + digestIdOf(toOrder) + "，共 $count 条")
     appendLine("seq: $seq")
     appendLine("from: $fromOrder")
     appendLine("to: $toOrder")
@@ -70,7 +70,7 @@ internal fun List<MemoryFile>.allStoryRecaps(): List<StoryRecap> =
     mapNotNull { it.toStoryRecap() }.sortedBy { it.seq }
 
 /** 已经被前情提要吸收到哪一条；没有提要时是 0 */
-internal fun List<MemoryFile>.absorbedSliceOrder(): Int =
+internal fun List<MemoryFile>.absorbedDigestOrder(): Int =
     allStoryRecaps().maxOfOrNull { it.toOrder } ?: 0
 
 /** 下一段的序号 */

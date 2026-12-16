@@ -68,6 +68,7 @@ import me.rerere.rikkahub.data.ai.MemorySnapshot
 import me.rerere.rikkahub.data.ai.RECALL_PATH
 import me.rerere.rikkahub.data.ai.blocksToInject
 import me.rerere.rikkahub.data.ai.estimateTokens
+import me.rerere.rikkahub.data.ai.roleplayFullBlocks
 import me.rerere.rikkahub.data.ai.OnnxEmbedder
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
@@ -169,6 +170,7 @@ fun AssistantMemoryPage(id: String) {
                 when (MemoryTab.entries[page]) {
                     MemoryTab.FILES -> MemoryFilesTab(
                         memories = memories,
+                        roleplay = assistant.roleplayMode,
                         consolidation = consolidation.takeIf { assistant.enableMemory },
                         memorySnapshot = memorySnapshot,
                         rollbackFailed = rollbackFailed,
@@ -434,6 +436,8 @@ private fun vectorRecallStatusText(enabled: Boolean, state: OnnxEmbedder.State):
 @Composable
 private fun MemoryFilesTab(
     memories: List<MemoryFile>,
+    // 剧情模式整篇注入的是最新的两块和待整理的块，和日常的窗口规则不同
+    roleplay: Boolean,
     // 为 null 时不显示整理入口
     consolidation: MemoryConsolidationStatus?,
     // 立即做梦前留下的快照；为 null 时不显示撤销入口
@@ -451,8 +455,12 @@ private fun MemoryFilesTab(
     val pinnedCount = memories.count { it.pinned }
     // 这次请求真正会进上下文的块。日记分组默认只列它们，其余折叠——
     // 二十几天的块全铺开能占好几屏，而平时要看的只有「现在说给她听的是什么」
-    val injectedPaths = remember(memories) {
-        memories.mapNotNull { MemoryBlock.parse(it) }.blocksToInject().map { it.block.path }.toSet()
+    val injectedPaths = remember(memories, roleplay) {
+        if (roleplay) {
+            memories.roleplayFullBlocks().map { it.path }.toSet()
+        } else {
+            memories.mapNotNull { MemoryBlock.parse(it) }.blocksToInject().map { it.block.path }.toSet()
+        }
     }
     // recall 卡片上直接报窗口条数：不用进详情页，列表里就能看到现在有多少条能被检索到
     val recallWindow = remember(memories) {

@@ -60,4 +60,11 @@ class CompressPromptRoleplayTest {
         val prompt = buildCompressPrompt(additionalPrompt = "", locale = "中文", roleplay = true, midTurn = true)
         assertTrue(prompt.contains("「经过」的最后一段必须写清这场戏停在哪"))
     }
+
+    @Test
+    fun `the storyline section asks for one scene per paragraph`() {
+        val prompt = buildCompressPrompt(additionalPrompt = "", locale = "中文", roleplay = true)
+        assertTrue(prompt.contains("按场景分段"))
+        assertTrue(prompt.contains("段与段之间空一行"))
+    }
 }
