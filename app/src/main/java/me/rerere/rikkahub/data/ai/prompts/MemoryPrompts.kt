@@ -9,7 +9,7 @@ import me.rerere.rikkahub.data.ai.allStoryRecaps
 import me.rerere.rikkahub.data.ai.blocksToInject
 import me.rerere.rikkahub.data.ai.digestWindow
 import me.rerere.rikkahub.data.ai.roleplayFullBlocks
-import me.rerere.rikkahub.data.ai.withoutCurrentState
+import me.rerere.rikkahub.data.ai.roleplayInjectedSummaries
 import me.rerere.rikkahub.data.ai.RecallEntry
 import java.time.Instant
 import java.time.LocalDate
@@ -574,14 +574,7 @@ internal fun buildRoleplayMemoryPrompt(files: List<MemoryFile>): String = buildS
 
     // 最新的那篇保留「此刻」，更早的只留「经过」：旧的人物状态早就过时了，
     // 留着既占 token，又容易让模型把旧状态当成现在
-    val visibleBlocks = fullBlocks.filter { it.summary.isNotBlank() }
-    visibleBlocks.forEachIndexed { index, block ->
-        val text = if (index == visibleBlocks.lastIndex) {
-            block.summary.trim()
-        } else {
-            withoutCurrentState(block.summary)
-        }
-        if (text.isBlank()) return@forEachIndexed
+    files.roleplayInjectedSummaries().forEach { (block, text) ->
         appendLine()
         appendLine("<latest_summary date=\"${block.date}\">")
         appendLine(text)

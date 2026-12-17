@@ -73,6 +73,8 @@
   <string name="assistant_page_image_url">Image URL</string>
   <string name="assistant_page_invalid_json">Invalid JSON: %s</string>
   <string name="assistant_page_local_tools_ask_user_desc">Allow the AI to ask you questions for clarification</string>
+  <string name="assistant_page_local_tools_creation_mode_title">Creation Mode</string>
+  <string name="assistant_page_local_tools_creation_mode_desc">Allow the AI to create and edit quick messages, lorebooks and mode injections in the shared library. Items are not attached to any assistant until you enable them manually.</string>
   <string name="assistant_page_local_tools_ask_user_title">Ask User</string>
   <string name="assistant_page_local_tools_clipboard_desc">Read or write plain text from the device clipboard</string>
   <string name="assistant_page_local_tools_clipboard_title">Clipboard</string>

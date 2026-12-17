@@ -73,6 +73,8 @@
   <string name="assistant_page_image_url">URL изображения</string>
   <string name="assistant_page_invalid_json">Недопустимый JSON: %s</string>
   <string name="assistant_page_local_tools_ask_user_desc">Позволить ИИ задавать вопросы для уточнения</string>
+  <string name="assistant_page_local_tools_creation_mode_title">Режим создания</string>
+  <string name="assistant_page_local_tools_creation_mode_desc">Разрешить ИИ создавать и редактировать быстрые сообщения, лорбуки и инъекции режима в общей библиотеке. Элементы не привязываются ни к одному ассистенту автоматически — включите их вручную в расширениях нужного персонажа.</string>
   <string name="assistant_page_local_tools_ask_user_title">Спросить пользователя</string>
   <string name="assistant_page_local_tools_clipboard_desc">Читать или записывать обычный текст из буфера обмена устройства</string>
   <string name="assistant_page_local_tools_clipboard_title">Буфер обмена</string>

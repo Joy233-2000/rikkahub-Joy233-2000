@@ -40,4 +40,9 @@ sealed class LocalToolOption {
     @Serializable
     @SerialName("phone_use")
     data object PhoneUse : LocalToolOption()
+
+    /** 创作素材编辑：写在公共素材库，不自动挂到任何助手 */
+    @Serializable
+    @SerialName("creation_mode")
+    data object CreationMode : LocalToolOption()
 }

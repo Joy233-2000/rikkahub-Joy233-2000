@@ -13,6 +13,8 @@
   <string name="assistant_page_image_url">URL รูปภาพ</string>
   <string name="assistant_page_invalid_json">JSON ไม่ถูกต้อง: %s</string>
   <string name="assistant_page_local_tools_ask_user_desc">อนุญาตให้ AI ถามคำถามเพื่อขอความชัดเจนจากคุณ</string>
+  <string name="assistant_page_local_tools_creation_mode_title">โหมดสร้างสรรค์</string>
+  <string name="assistant_page_local_tools_creation_mode_desc">อนุญาตให้ AI สร้างและแก้ไขข้อความด่วน หนังสือโลก และการแทรกโหมดในคลังร่วม เนื้อหาจะไม่ผูกกับผู้ช่วยใดโดยอัตโนมัติ ต้องเปิดใช้เองในการตั้งค่าส่วนขยายของตัวละครที่ต้องการ</string>
   <string name="assistant_page_local_tools_ask_user_title">ถามผู้ใช้</string>
   <string name="assistant_page_local_tools_clipboard_desc">อ่านหรือเขียนข้อความธรรมดาจากคลิปบอร์ดของอุปกรณ์</string>
   <string name="assistant_page_local_tools_clipboard_title">คลิปบอร์ด</string>

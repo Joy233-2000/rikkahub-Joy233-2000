@@ -189,6 +189,20 @@ internal fun List<MemoryFile>.roleplayFullBlocks(): List<MemoryBlock> {
     return blocks.filter { it.name in latest || it.isPending }
 }
 
+/**
+ * 剧情模式实际整篇注入的块和正文，按旧到新排。
+ *
+ * 只有最新一篇保留「此刻」，更早的只留「经过」；空总结跳过。
+ * 提示词和记忆页的注入统计共用这一份，免得一边算实际给的内容、一边套日常模式的截断预算。
+ */
+internal fun List<MemoryFile>.roleplayInjectedSummaries(): List<Pair<MemoryBlock, String>> {
+    val visible = roleplayFullBlocks().filter { it.summary.isNotBlank() }
+    return visible.mapIndexed { index, block ->
+        val text = if (index == visible.lastIndex) block.summary.trim() else withoutCurrentState(block.summary)
+        block to text
+    }.filter { it.second.isNotBlank() }
+}
+
 /** 最新几块整篇给：两块是一整段戏的量，再多就把上下文撑满了 */
 internal const val ROLEPLAY_FULL_BLOCKS = 2
 

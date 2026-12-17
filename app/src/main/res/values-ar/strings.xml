@@ -82,6 +82,8 @@
   <string name="assistant_page_image_url">رابط الصورة</string>
   <string name="assistant_page_invalid_json">JSON غير صالح: %s</string>
   <string name="assistant_page_local_tools_ask_user_desc">السماح للذكاء الاصطناعي بطرح أسئلة عليك للتوضيح</string>
+  <string name="assistant_page_local_tools_creation_mode_title">وضع الإبداع</string>
+  <string name="assistant_page_local_tools_creation_mode_desc">السماح للذكاء الاصطناعي بإنشاء وتعديل الرسائل السريعة وكتب العالم وحقن الوضع في المكتبة المشتركة. لا تُربط العناصر بأي مساعد تلقائيًا؛ فعّلها يدويًا من إضافات الشخصية المناسبة.</string>
   <string name="assistant_page_local_tools_ask_user_title">اسأل المستخدم</string>
   <string name="assistant_page_local_tools_calendar_desc">السماح للذكاء الاصطناعي بالاستعلام عن أحداث التقويم وإنشائها</string>
   <string name="assistant_page_local_tools_calendar_title">التقويم</string>

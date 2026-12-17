@@ -69,6 +69,7 @@ import me.rerere.rikkahub.data.ai.RECALL_PATH
 import me.rerere.rikkahub.data.ai.blocksToInject
 import me.rerere.rikkahub.data.ai.estimateTokens
 import me.rerere.rikkahub.data.ai.roleplayFullBlocks
+import me.rerere.rikkahub.data.ai.roleplayInjectedSummaries
 import me.rerere.rikkahub.data.ai.OnnxEmbedder
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
@@ -482,6 +483,7 @@ private fun MemoryFilesTab(
                 MemoryConsolidationSection(
                     status = consolidation,
                     memories = memories,
+                    roleplay = roleplay,
                     snapshot = memorySnapshot,
                     rollbackFailed = rollbackFailed,
                     onOrganize = onOrganizeMemory,
@@ -518,6 +520,7 @@ private fun MemoryFilesTab(
             MemoryConsolidationSection(
                 status = consolidation,
                 memories = memories,
+                roleplay = roleplay,
                 snapshot = memorySnapshot,
                 rollbackFailed = rollbackFailed,
                 onOrganize = onOrganizeMemory,
@@ -731,6 +734,7 @@ private fun MemoryFilesTab(
 private fun MemoryConsolidationSection(
     status: MemoryConsolidationStatus,
     memories: List<MemoryFile>,
+    roleplay: Boolean,
     snapshot: MemorySnapshot?,
     rollbackFailed: Boolean,
     onOrganize: () -> Unit,
@@ -770,7 +774,7 @@ private fun MemoryConsolidationSection(
         )
         item(
             headlineContent = { Text(stringResource(R.string.assistant_page_memory_injection_title)) },
-            supportingContent = { Text(injectionSummary(memories)) },
+            supportingContent = { Text(injectionSummary(memories, roleplay)) },
         )
         // 有快照才出现：平时记忆页跟以前一模一样，不用为此单开一个开关
         if (rollbackable != null) {
@@ -844,15 +848,22 @@ private fun formatSnapshotTime(epochMillis: Long): String {
 
 /** 这次请求会注入哪几块压缩块：块数、覆盖的日期、估算的 token。用来核对注入窗口和召回是否对得上 */
 @Composable
-private fun injectionSummary(memories: List<MemoryFile>): String {
-    val injected = remember(memories) {
-        memories.mapNotNull { MemoryBlock.parse(it) }.blocksToInject()
+private fun injectionSummary(memories: List<MemoryFile>, roleplay: Boolean): String {
+    // 按实际注入规则算：剧情模式整篇给最新两块 + 待整理块（旧篇去「此刻」、不截断），
+    // 日常模式才走 2500 token 预算和中间截断
+    val injected: List<Pair<MemoryBlock, String>> = remember(memories, roleplay) {
+        if (roleplay) {
+            memories.roleplayInjectedSummaries()
+        } else {
+            memories.mapNotNull { MemoryBlock.parse(it) }.blocksToInject()
+                .map { it.block to it.text }
+        }
     }
     if (injected.isEmpty()) return stringResource(R.string.assistant_page_memory_injection_empty)
-    val dates = injected.map { it.block.date }.distinct().sorted()
+    val dates = injected.map { it.first.date }.distinct().sorted()
         .joinToString("、") { "%02d-%02d".format(it.monthValue, it.dayOfMonth) }
     // 两类分开数：预算被待整理吃满时，「已整理 0 块」是唯一能解释「怎么突然只剩这么点」的线索
-    val pending = injected.count { it.block.isPending }
+    val pending = injected.count { it.first.isPending }
     val digested = injected.size - pending
     val counts = listOfNotNull(
         pending.takeIf { it > 0 }?.let {
@@ -866,7 +877,7 @@ private fun injectionSummary(memories: List<MemoryFile>): String {
         R.string.assistant_page_memory_injection,
         counts,
         dates,
-        injected.sumOf { estimateTokens(it.text) },
+        injected.sumOf { estimateTokens(it.second) },
     )
 }
 

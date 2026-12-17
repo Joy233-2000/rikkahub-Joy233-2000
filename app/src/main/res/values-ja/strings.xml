@@ -73,6 +73,8 @@
   <string name="assistant_page_image_url">画像URL</string>
   <string name="assistant_page_invalid_json">無効なJSON: %s</string>
   <string name="assistant_page_local_tools_ask_user_desc">AIがあなたに質問して情報を確認できるようにします</string>
+  <string name="assistant_page_local_tools_creation_mode_title">創作モード</string>
+  <string name="assistant_page_local_tools_creation_mode_desc">AIが会話の中でクイックメッセージ、ワールドブック、モード注入を作成・編集できるようにします。保存先は共通ライブラリのみで、どのアシスタントにも自動で紐付けられません。対応するキャラクターの拡張機能で手動で有効にしてください。</string>
   <string name="assistant_page_local_tools_ask_user_title">ユーザーに質問</string>
   <string name="assistant_page_local_tools_clipboard_desc">デバイスのクリップボードからテキストを読み取りまたは書き込み</string>
   <string name="assistant_page_local_tools_clipboard_title">クリップボード</string>

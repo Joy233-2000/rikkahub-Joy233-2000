@@ -149,6 +149,27 @@ class StoryDigestTest {
     }
 
     @Test
+    fun `roleplay injected summaries strip only older current state and never truncate`() {
+        val olderBody = "## 经过\n\n" + "旧".repeat(4000) + "\n\n## 此刻\n\n旧的快照。"
+        val newerBody = "## 经过\n\n" + "新".repeat(4000) + "\n\n## 此刻\n\n新的快照。"
+        fun block(name: String, body: String) = file(
+            "/diary/$name.md",
+            "---\nname: $name\nstatus: digested\n---\n$body",
+        )
+        val files = listOf(
+            block("2026-12-01-090000", olderBody),
+            block("2026-12-08-090000", newerBody),
+        )
+
+        val injected = files.roleplayInjectedSummaries()
+        assertEquals(listOf("2026-12-01-090000", "2026-12-08-090000"), injected.map { it.first.name })
+        // 旧篇去掉「此刻」，新篇保留；两篇正文都原样给出，没有按 token 截断
+        assertEquals("## 经过\n\n" + "旧".repeat(4000), injected.first().second)
+        assertTrue(injected.last().second.contains("新的快照。"))
+        assertTrue(injected.last().second.contains("新".repeat(4000)))
+    }
+
+    @Test
     fun `stripping the current state keeps only what happened`() {
         val summary = "## 经过\n\n澄把伞塞给他。\n\n## 此刻\n\n场景：雨夜。\n澄还站在门口。"
         assertEquals("## 经过\n\n澄把伞塞给他。", withoutCurrentState(summary))

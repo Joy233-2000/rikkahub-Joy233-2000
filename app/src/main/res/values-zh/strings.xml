@@ -73,6 +73,8 @@
   <string name="assistant_page_image_url">图片URL</string>
   <string name="assistant_page_invalid_json">无效的 JSON: %s</string>
   <string name="assistant_page_local_tools_ask_user_desc">允许 AI 向你提问以获得更多信息</string>
+  <string name="assistant_page_local_tools_creation_mode_title">创造模式</string>
+  <string name="assistant_page_local_tools_creation_mode_desc">允许 AI 在对话中新增和修改快捷消息、世界书和模式注入。内容只保存到公共素材库，不会自动挂到任何助手，需要你到对应角色的扩展里手动开启。</string>
   <string name="assistant_page_local_tools_ask_user_title">询问用户</string>
   <string name="assistant_page_local_tools_clipboard_desc">读取或写入设备剪贴板中的纯文本</string>
   <string name="assistant_page_local_tools_clipboard_title">剪贴板</string>
@@ -1597,7 +1599,7 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="assistant_page_memory_recall_window_desc">最近 %1$d 天内的条目 · 上限 %2$d 条</string>
   <string name="assistant_page_memory_dream_hint">压缩后的对话会在后台整理成记忆</string>
   <string name="assistant_page_memory_injection_title">注入上下文</string>
-  <string name="assistant_page_memory_injection">%1$s · %2$s · 约 %3$d token</string>
+  <string name="assistant_page_memory_injection">%1$s · %2$s · 约 %3$d tokens</string>
   <string name="assistant_page_memory_injection_empty">没有可注入的块</string>
   <string name="assistant_page_memory_injection_pending">待整理 %1$d 块</string>
   <string name="assistant_page_memory_injection_digested">已整理 %1$d 块</string>

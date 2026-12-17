@@ -23,6 +23,8 @@
   <string name="assistant_page_image_url">Bild-URL</string>
   <string name="assistant_page_invalid_json">Ungültiges JSON: %s</string>
   <string name="assistant_page_local_tools_ask_user_desc">Erlaube der KI, dir Fragen zur Klärung zu stellen</string>
+  <string name="assistant_page_local_tools_creation_mode_title">Kreativmodus</string>
+  <string name="assistant_page_local_tools_creation_mode_desc">Erlaube der KI, Schnellnachrichten, Lorebooks und Modus-Injektionen in der gemeinsamen Bibliothek zu erstellen und zu bearbeiten. Einträge werden keinem Assistenten automatisch zugeordnet und müssen in den Erweiterungen des jeweiligen Charakters manuell aktiviert werden.</string>
   <string name="assistant_page_local_tools_ask_user_title">Nutzer fragen</string>
   <string name="assistant_page_local_tools_clipboard_desc">Klartext aus der Zwischenablage des Geräts lesen oder dorthin schreiben</string>
   <string name="assistant_page_local_tools_clipboard_title">Zwischenablage</string>

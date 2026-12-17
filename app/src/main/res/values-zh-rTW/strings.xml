@@ -73,6 +73,8 @@
   <string name="assistant_page_image_url">圖片URL</string>
   <string name="assistant_page_invalid_json">無效的 JSON: %s</string>
   <string name="assistant_page_local_tools_ask_user_desc">允許 AI 向你提問以獲得更多資訊</string>
+  <string name="assistant_page_local_tools_creation_mode_title">創造模式</string>
+  <string name="assistant_page_local_tools_creation_mode_desc">允許 AI 在對話中新增和修改快捷訊息、世界書和模式注入。內容只儲存到公共素材庫，不會自動掛到任何助手，需要你到對應角色的擴充功能裡手動開啟。</string>
   <string name="assistant_page_local_tools_ask_user_title">詢問使用者</string>
   <string name="assistant_page_local_tools_clipboard_desc">讀取或寫入裝置剪貼簿中的純文字</string>
   <string name="assistant_page_local_tools_clipboard_title">剪貼簿</string>
@@ -1589,7 +1591,7 @@
   <string name="assistant_page_memory_recall_window_desc">最近 %1$d 天內的條目 · 上限 %2$d 條</string>
   <string name="assistant_page_memory_dream_hint">壓縮後的對話會在背景整理成記憶</string>
   <string name="assistant_page_memory_injection_title">注入上下文</string>
-  <string name="assistant_page_memory_injection">%1$s · %2$s · 約 %3$d token</string>
+  <string name="assistant_page_memory_injection">%1$s · %2$s · 約 %3$d tokens</string>
   <string name="assistant_page_memory_injection_empty">沒有可注入的塊</string>
   <string name="assistant_page_memory_injection_pending">待整理 %1$d 塊</string>
   <string name="assistant_page_memory_injection_digested">已整理 %1$d 塊</string>
