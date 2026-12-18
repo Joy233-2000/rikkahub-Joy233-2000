@@ -197,7 +197,7 @@ class MemoryToolsTest {
 
     @Test
     fun `roleplay mode may read diary originals but still cannot write them`() = runBlocking {
-        repository.writeFile("assistant", "/diary/2026-12-10-143012.md", "---\nname: 2026-12-10-143012\n---\n原文")
+        repository.writeFile("assistant", "/diary/story-0002.md", "---\nname: story-0002\n---\n原文")
         val dailyTools = buildMemoryTools(repository, "assistant").associateBy { it.name }
         val roleplayTools = buildMemoryTools(repository, "assistant", allowDiaryRead = true).associateBy { it.name }
 
@@ -212,21 +212,21 @@ class MemoryToolsTest {
 
         // 日常模式仍然读不到日记
         val dailyRead = callWith(dailyTools, MemoryToolNames.READ) {
-            put("path", "/diary/2026-12-10-143012.md")
+            put("path", "/diary/story-0002.md")
         }
         assertTrue(dailyRead.getValue("files").jsonArray.isEmpty())
-        assertEquals(listOf("/diary/2026-12-10-143012.md"), dailyRead.getValue("not_found").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(listOf("/diary/story-0002.md"), dailyRead.getValue("not_found").jsonArray.map { it.jsonPrimitive.content })
 
         // 剧情模式能读原文
         val roleplayRead = callWith(roleplayTools, MemoryToolNames.READ) {
-            put("path", "/diary/2026-12-10-143012.md")
+            put("path", "/diary/story-0002.md")
         }
         val file = roleplayRead.getValue("files").jsonArray.single().jsonObject
         assertTrue(file.string("content")!!.contains("原文"))
 
         // 写仍然被拒
         val write = callWith(roleplayTools, MemoryToolNames.WRITE) {
-            put("path", "/diary/2026-12-10-143012.md")
+            put("path", "/diary/story-0002.md")
             put("content", "改")
             put("if_version", "new")
         }
@@ -237,18 +237,18 @@ class MemoryToolsTest {
     fun `the diary directory is written by the system only`() = runBlocking {
         // 日记目录里的文件会被当成压缩块注入上下文，模型自己造一个出来就没人能追溯它的来源
         val written = call(MemoryToolNames.WRITE) {
-            put("path", "/diary/2026-12-10.md")
+            put("path", "/diary/story-0001.md")
             put("content", "她今天说了很多话")
             put("if_version", "new")
         }
         val replaced = call(MemoryToolNames.STR_REPLACE) {
-            put("path", "/diary/2026-12-10-143012.md")
+            put("path", "/diary/story-0002.md")
             put("old_str", "她")
             put("new_str", "他")
             put("if_version", "new")
         }
         val appended = call(MemoryToolNames.APPEND) {
-            put("path", "/diary/2026-12-10.md")
+            put("path", "/diary/story-0001.md")
             put("content", "她今天说了很多话")
         }
 

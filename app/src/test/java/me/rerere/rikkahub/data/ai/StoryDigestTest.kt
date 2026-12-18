@@ -28,12 +28,12 @@ class StoryDigestTest {
 
     @Test
     fun `digest file round trips with ids and digests only`() {
-        val digest = digestOf("2026-12-08-083015", base = 7, count = 3)
+        val digest = digestOf("story-0001", base = 7, count = 3)
         val parsed = digest.toStoryDigest()
         assertNotNull(parsed)
         requireNotNull(parsed)
 
-        assertEquals("2026-12-08-083015", parsed.block)
+        assertEquals("story-0001", parsed.block)
         assertEquals(3, parsed.entries.size)
         assertEquals(listOf("S-0007", "S-0008", "S-0009"), parsed.entries.map { it.id })
         assertEquals(listOf(7, 8, 9), parsed.entries.map { it.order })
@@ -44,14 +44,14 @@ class StoryDigestTest {
 
     @Test
     fun `files outside the digest directory are ignored`() {
-        assertNull(file("/diary/2026-12-08-083015.md", "## S-0001").toStoryDigest())
+        assertNull(file("/diary/story-0001.md", "## S-0001").toStoryDigest())
         assertNull(file("/topics/food.md", "## S-0001").toStoryDigest())
     }
 
     @Test
     fun `the window fills from newest to oldest and never leaves a hole`() {
         // 8 条各 20 token，预算 60：正好装下最新的 3 条
-        val files = listOf(digestOf("2026-12-01-090000", base = 1, count = 8))
+        val files = listOf(digestOf("story-0002", base = 1, count = 8))
         val window = files.digestWindow(budgetTokens = entryTokens * 3)
 
         assertEquals(listOf("S-0006", "S-0007", "S-0008"), window.injected.map { it.id })
@@ -61,8 +61,8 @@ class StoryDigestTest {
     @Test
     fun `older blocks stay behind newer ones in the window`() {
         val files = listOf(
-            digestOf("2026-12-01-090000", base = 1, count = 2),
-            digestOf("2026-12-08-090000", base = 3, count = 2),
+            digestOf("story-0002", base = 1, count = 2),
+            digestOf("story-0003", base = 3, count = 2),
         )
         val window = files.digestWindow(budgetTokens = entryTokens * 4)
 
@@ -74,10 +74,10 @@ class StoryDigestTest {
     @Test
     fun `entries from excluded blocks stay out of both injected and overflow`() {
         val files = listOf(
-            digestOf("2026-12-01-090000", base = 1, count = 2),
-            digestOf("2026-12-08-090000", base = 3, count = 2),
+            digestOf("story-0002", base = 1, count = 2),
+            digestOf("story-0003", base = 3, count = 2),
         )
-        val window = files.digestWindow(excludeBlocks = setOf("2026-12-08-090000"))
+        val window = files.digestWindow(excludeBlocks = setOf("story-0003"))
 
         assertEquals(listOf("S-0001", "S-0002"), window.injected.map { it.id })
         assertTrue(window.overflow.isEmpty())
@@ -90,21 +90,21 @@ class StoryDigestTest {
             "---\nname: $name\nstatus: ${if (pending) "pending" else "digested"}\n---\n$name 的总结",
         )
         val files = listOf(
-            block("2026-11-20-090000", pending = true),
-            block("2026-12-01-090000", pending = false),
-            block("2026-12-08-090000", pending = false),
-            block("2026-12-10-090000", pending = false),
+            block("story-0001", pending = true),
+            block("story-0002", pending = false),
+            block("story-0003", pending = false),
+            block("story-0004", pending = false),
         )
         val full = files.roleplayFullBlocks().map { it.name }
         // 旧的待整理块兜底保住；最新两块整篇注入
-        assertEquals(listOf("2026-11-20-090000", "2026-12-08-090000", "2026-12-10-090000"), full)
+        assertEquals(listOf("story-0001", "story-0003", "story-0004"), full)
 
         // 排除后，这三块的梗概都不进窗口
         val digests = listOf(
-            digestOf("2026-11-20-090000", base = 1, count = 1),
-            digestOf("2026-12-08-090000", base = 2, count = 1),
-            digestOf("2026-12-10-090000", base = 3, count = 1),
-            digestOf("2026-12-01-090000", base = 4, count = 1),
+            digestOf("story-0001", base = 1, count = 1),
+            digestOf("story-0003", base = 2, count = 1),
+            digestOf("story-0004", base = 3, count = 1),
+            digestOf("story-0002", base = 4, count = 1),
         )
         val window = (files + digests).roleplayDigestWindow()
         assertEquals(listOf("S-0004"), window.injected.map { it.id })
@@ -157,12 +157,12 @@ class StoryDigestTest {
             "---\nname: $name\nstatus: digested\n---\n$body",
         )
         val files = listOf(
-            block("2026-12-01-090000", olderBody),
-            block("2026-12-08-090000", newerBody),
+            block("story-0002", olderBody),
+            block("story-0003", newerBody),
         )
 
         val injected = files.roleplayInjectedSummaries()
-        assertEquals(listOf("2026-12-01-090000", "2026-12-08-090000"), injected.map { it.first.name })
+        assertEquals(listOf("story-0002", "story-0003"), injected.map { it.first.name })
         // 旧篇去掉「此刻」，新篇保留；两篇正文都原样给出，没有按 token 截断
         assertEquals("## 经过\n\n" + "旧".repeat(4000), injected.first().second)
         assertTrue(injected.last().second.contains("新的快照。"))
@@ -179,7 +179,7 @@ class StoryDigestTest {
 
     @Test
     fun `a batch is only sealed once it is big enough`() {
-        val few = listOf(digestOf("2026-12-01-090000", base = 1, count = 10))
+        val few = listOf(digestOf("story-0002", base = 1, count = 10))
         val overflow = few.digestWindow(budgetTokens = entryTokens).overflow
         // 不到 20 条不该固化，否则前情提要会碎成一地
         assertTrue(storyRecapBatch(overflow, absorbedUpTo = 0, batchTokens = 60, minEntries = 20).isEmpty())
@@ -187,7 +187,7 @@ class StoryDigestTest {
 
     @Test
     fun `a batch takes the oldest entries and stops at the token budget`() {
-        val files = listOf(digestOf("2026-12-01-090000", base = 1, count = 30))
+        val files = listOf(digestOf("story-0002", base = 1, count = 30))
         val overflow = files.digestWindow(budgetTokens = entryTokens).overflow
         val batch = storyRecapBatch(overflow, absorbedUpTo = 0, batchTokens = entryTokens * 5, minEntries = 20)
 
@@ -198,7 +198,7 @@ class StoryDigestTest {
 
     @Test
     fun `entries already merged into a recap are not merged again`() {
-        val files = listOf(digestOf("2026-12-01-090000", base = 1, count = 40))
+        val files = listOf(digestOf("story-0002", base = 1, count = 40))
         val overflow = files.digestWindow(budgetTokens = entryTokens).overflow
 
         val batch = storyRecapBatch(overflow, absorbedUpTo = 10, batchTokens = entryTokens * 5, minEntries = 20)
@@ -225,7 +225,7 @@ class StoryDigestTest {
 
     @Test
     fun `nothing absorbed when there is no recap yet`() {
-        val files = listOf(digestOf("2026-12-01-090000", base = 1, count = 3))
+        val files = listOf(digestOf("story-0002", base = 1, count = 3))
         assertEquals(0, files.absorbedDigestOrder())
         assertEquals(4, nextDigestOrder(files))
     }

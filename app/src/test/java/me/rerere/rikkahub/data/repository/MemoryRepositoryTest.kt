@@ -161,12 +161,12 @@ class MemoryRepositoryTest {
         // 压缩摘要可能很长：超过主题文件的 4KB，但远小于 48KB
         val long = "字".repeat(3000) // ≈9KB
 
-        val block = repository.writeFile(assistant, "/diary/2026-11-01-183000.md", long)
-        val legacyDiary = repository.writeFile(assistant, "/diary/2026-11-01.md", long)
+        val block = repository.writeFile(assistant, "/diary/story-0001.md", long)
+        val another = repository.writeFile(assistant, "/diary/story-0002.md", long)
         val recall = repository.writeFile(assistant, "/recall.md", long)
 
         assertTrue(block is MemoryWriteResult.Success)
-        assertTrue(legacyDiary is MemoryWriteResult.Success)
+        assertTrue(another is MemoryWriteResult.Success)
         assertTrue(recall is MemoryWriteResult.Success)
     }
 
@@ -177,7 +177,7 @@ class MemoryRepositoryTest {
         val long = "字".repeat(20_000) // ≈60KB：超过 48KB，但远小于 recall 的 128KB
 
         val recall = repository.writeFile(assistant, "/recall.md", long)
-        val block = repository.writeFile(assistant, "/diary/2026-11-01-190000.md", long)
+        val block = repository.writeFile(assistant, "/diary/story-0003.md", long)
 
         assertTrue(recall is MemoryWriteResult.Success)
         assertTrue(block is MemoryWriteResult.Rejected)

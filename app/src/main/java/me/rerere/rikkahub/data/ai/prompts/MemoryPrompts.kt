@@ -14,7 +14,6 @@ import me.rerere.rikkahub.data.ai.RecallEntry
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * 写记忆文件的格式规则，主对话与后台整理共用同一份措辞。
@@ -315,7 +314,7 @@ internal fun buildProactiveMemoryPrompt(files: List<MemoryFile>): String = build
         appendPinnedMemory(file)
     }
     val newest = files.mapNotNull { MemoryBlock.parse(it) }
-        .maxWithOrNull(compareBy({ it.date }, { it.name }))
+        .maxWithOrNull(compareBy({ it.date }, { it.sequence }))
     if (newest != null && newest.summary.isNotBlank()) {
         appendLine()
         appendBlock(InjectedBlock(newest, newest.summary.trim(), truncated = false))
@@ -521,8 +520,6 @@ private val ROLEPLAY_MEMORY_FORMAT = """
 </memory_format>
 """.trimIndent()
 
-private val MONTH_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("MM-dd")
-
 /**
  * 剧情模式的主对话记忆块：profile、preferences 全文，加上前情提要、梗概窗口，
  * 以及最新两块总结和待整理总结的全文。
@@ -565,7 +562,7 @@ internal fun buildRoleplayMemoryPrompt(files: List<MemoryFile>): String = buildS
         window.injected.groupBy { it.block }.forEach { (block, entries) ->
             appendLine("· ${MemoryFile.blockPathOf(block)}")
             entries.forEach { entry ->
-                appendLine("  - (${entry.date.format(MONTH_DAY)}) ${entry.digest}  ↳ ${entry.id}")
+                appendLine("  - ${entry.digest}  ↳ ${entry.id}")
             }
         }
         append("</digest>")
@@ -576,7 +573,7 @@ internal fun buildRoleplayMemoryPrompt(files: List<MemoryFile>): String = buildS
     // 留着既占 token，又容易让模型把旧状态当成现在
     files.roleplayInjectedSummaries().forEach { (block, text) ->
         appendLine()
-        appendLine("<latest_summary date=\"${block.date}\">")
+        appendLine("<latest_summary>")
         appendLine(text)
         appendLine("</latest_summary>")
     }

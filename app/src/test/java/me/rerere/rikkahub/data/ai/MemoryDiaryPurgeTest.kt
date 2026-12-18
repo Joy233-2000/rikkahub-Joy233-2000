@@ -48,68 +48,68 @@ class MemoryDiaryPurgeTest {
 
     @Test
     fun `整理满七天的日记会被删掉`() = runBlocking {
-        write("2026-09-20-100000", "digested", digestedAt = now - 8 * day)
-        write("2026-09-21-100000", "digested", digestedAt = now - 7 * day)
+        write("story-0001", "digested", digestedAt = now - 8 * day)
+        write("story-0002", "digested", digestedAt = now - 7 * day)
 
         val deleted = purgeDigestedBlocks(repository, memoryId, now)
 
         assertEquals(2, deleted)
-        assertNull(fileOf("2026-09-20-100000"))
-        assertNull(fileOf("2026-09-21-100000"))
+        assertNull(fileOf("story-0001"))
+        assertNull(fileOf("story-0002"))
     }
 
     @Test
     fun `还没到期的日记原样留着`() = runBlocking {
-        write("2026-10-30-100000", "digested", digestedAt = now - 3 * day)
+        write("story-0003", "digested", digestedAt = now - 3 * day)
 
         val deleted = purgeDigestedBlocks(repository, memoryId, now)
 
         assertEquals(0, deleted)
-        assertNotNull(fileOf("2026-10-30-100000"))
+        assertNotNull(fileOf("story-0003"))
     }
 
     @Test
     fun `待整理的日记多久都不删`() = runBlocking {
-        write("2026-08-01-100000", "pending")
+        write("story-0004", "pending")
 
         val deleted = purgeDigestedBlocks(repository, memoryId, now)
 
         assertEquals(0, deleted)
-        assertNotNull(fileOf("2026-08-01-100000"))
+        assertNotNull(fileOf("story-0004"))
     }
 
     @Test
     fun `没有时间戳的老日记只补时间戳 不在这一轮删`() = runBlocking {
-        write("2026-08-01-100000", "digested")
+        write("story-0004", "digested")
 
         val deleted = purgeDigestedBlocks(repository, memoryId, now)
 
         // 升级前整理好的日记多老都有可能；按块的日期算的话，升级当天就会把它们全清空
         assertEquals(0, deleted)
-        val stamped = MemoryBlock.parse(fileOf("2026-08-01-100000")!!)!!
+        val stamped = MemoryBlock.parse(fileOf("story-0004")!!)!!
         assertEquals(MemoryBlock.Status.DIGESTED, stamped.status)
         assertEquals(now, stamped.digestedAt)
     }
 
     @Test
     fun `补过时间戳之后再跑一轮 不会重复写文件`() = runBlocking {
-        write("2026-08-01-100000", "digested")
+        write("story-0004", "digested")
         purgeDigestedBlocks(repository, memoryId, now)
-        val afterFirst = fileOf("2026-08-01-100000")!!.content
+        val afterFirst = fileOf("story-0004")!!.content
 
         purgeDigestedBlocks(repository, memoryId, now + day)
 
-        assertEquals(afterFirst, fileOf("2026-08-01-100000")!!.content)
+        assertEquals(afterFirst, fileOf("story-0004")!!.content)
     }
 
     @Test
     fun `盖章时写下整理完成的时间 正文一个字不动`() = runBlocking {
-        write("2026-11-01-100000", "pending", body = "今天去了医院")
-        val block = MemoryBlock.parse(fileOf("2026-11-01-100000")!!)!!
+        write("story-0005", "pending", body = "今天去了医院")
+        val block = MemoryBlock.parse(fileOf("story-0005")!!)!!
 
         markBlockDigested(repository, memoryId, block)
 
-        val marked = MemoryBlock.parse(fileOf("2026-11-01-100000")!!)!!
+        val marked = MemoryBlock.parse(fileOf("story-0005")!!)!!
         assertEquals(MemoryBlock.Status.DIGESTED, marked.status)
         assertTrue(marked.digestedAt != null)
         assertEquals("今天去了医院", marked.summary)

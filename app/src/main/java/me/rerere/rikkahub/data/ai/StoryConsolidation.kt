@@ -113,12 +113,12 @@ internal fun cleanRecapText(raw: String): String = raw
     .trim()
     .let { if (it.length > RECAP_MAX_CHARS) it.take(RECAP_MAX_CHARS) else it }
 
-/** 固化时给模型看的输入：编号 + 当天 + 梗概，按时间正序 */
+/** 固化时给模型看的输入：编号 + 梗概，按时间正序；不给真实日期，免得被写进前情提要 */
 internal fun buildRecapInput(batch: List<StoryDigestEntry>): String = buildString {
     appendLine("下面是已经不在最近上下文窗口里的剧情梗概，按时间从旧到新排列。")
     appendLine()
     batch.forEach { entry ->
-        appendLine("- ${entry.id}（${entry.date}）${entry.digest}")
+        appendLine("- ${entry.id} ${entry.digest}")
     }
 }
 

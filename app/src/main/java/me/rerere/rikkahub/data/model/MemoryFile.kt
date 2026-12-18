@@ -2,7 +2,6 @@ package me.rerere.rikkahub.data.model
 
 import me.rerere.rikkahub.data.skills.SkillFrontmatterParser
 import java.security.MessageDigest
-import java.time.LocalDate
 
 /**
  * 记忆库里的一个 Markdown 文件。
@@ -51,12 +50,12 @@ data class MemoryFile(
     val directory: String get() = path.substringBeforeLast('/').ifEmpty { "/" }
 
     /**
-     * 是不是一天的日记。日记不进清单、不直接给模型读写，只由压缩写入、由整理消费。
+     * 是不是压缩块（日记）。块不进清单、不直接给模型读写，只由压缩写入、由整理消费。
      *
-     * 只认 /diary/YYYY-MM-DD.md：日记按日期排队，名字解析不出日期的那种留在库里当普通文件，
-     * 否则它既被工具藏起来、又永远排不上消化，等于凭空消失。
+     * 只认 /diary/story-0001.md 这种顺序编号：名字里不带真实日期，免得模型把剧情时间
+     * 和现实日期混在一起；旧日期命名的文件不再认。
      */
-    val isDiary: Boolean get() = diaryDateOf(path) != null
+    val isDiary: Boolean get() = diarySequenceOf(path) != null
 
     /**
      * 每次对话开头整篇交给模型的文件：profile、preferences 和钉选文件。
@@ -91,7 +90,7 @@ data class MemoryFile(
         const val PROFILE_PATH = "/profile.md"
         const val PREFERENCES_PATH = "/preferences.md"
 
-        /** 日记所在目录；现在是压缩块，一天可以有多个文件 */
+        /** 压缩块所在目录；名字是顺序编号（story-0001），不带真实日期 */
         const val DIARY_DIR = "/diary"
 
         /** 系统自己写的文件（日记块）用这个上限，不受模型的写作预算约束 */
@@ -127,7 +126,7 @@ data class MemoryFile(
          */
         fun limitBytesOf(path: String): Int = when {
             path == RECALL_FILE -> RECALL_MAX_BYTES
-            diaryDateOf(path) != null -> MAX_BYTES
+            diarySequenceOf(path) != null -> MAX_BYTES
             // 剧情模式的梗概和前情提要由程序落盘，一篇总结切成多片、切片原文照抄，
             // 单文件很容易超过 4KB；它们也只按编号读或按窗口注入，用系统写入那一档
             path.startsWith("/digest/") || path.startsWith("/recap/") -> MAX_BYTES
@@ -135,31 +134,23 @@ data class MemoryFile(
         }
 
         private const val MAX_PATH_LENGTH = 128
-        private val blockSuffixRegex = Regex("""(-\d{1,6})+""")
+        private val STORY_NAME = Regex("""story-(\d{4,})""")
 
-        /** 某一天的日记路径；一天一个文件的老格式，只有升级前写下的日记还长这样 */
-        fun diaryPathOf(date: LocalDate): String = "$DIARY_DIR/$date.md"
-
-        /** 压缩块的路径：一天可以有多个块，名字是「日期-时分秒」 */
+        /** 压缩块的路径；名字是顺序编号（story-0001） */
         fun blockPathOf(name: String): String = "$DIARY_DIR/$name.md"
 
-        /**
-         * 日记路径对应的日期，不是日记时返回 null。
-         *
-         * 认两种名字：`2026-10-29`（老的按天日记）和 `2026-10-29-143012`（压缩块）。
-         * 只取前十个字符解析日期，剩下的部分不参与判断——但前缀必须是完整日期，
-         * 否则像 `notes-2026-10-29.md` 这种普通文件会被误当日记藏起来。
-         */
-        fun diaryDateOf(path: String): LocalDate? {
+        /** 序号对应的块名：story-0001，至少四位零填充，超过 9999 自动变长 */
+        fun blockNameOf(sequence: Int): String = "story-" + sequence.toString().padStart(4, '0')
+
+        /** 块名里的序号；不是 story-NNNN 时返回 null */
+        fun blockSequenceOf(name: String): Int? =
+            STORY_NAME.matchEntire(name)?.groupValues?.get(1)?.toIntOrNull()
+
+        /** 日记路径对应的块序号；不是压缩块时返回 null */
+        fun diarySequenceOf(path: String): Int? {
             if (!path.startsWith("$DIARY_DIR/") || !path.endsWith(".md")) return null
             val name = path.removePrefix("$DIARY_DIR/").removeSuffix(".md")
-            if (name.length < 10) return null
-            val date = runCatching { LocalDate.parse(name.take(10)) }.getOrNull() ?: return null
-            // 日期之后只能是空的（老的按天日记）或 -数字（块的时分秒、重名序号），
-            // 别把 `/diary/2026-10-22-notes.md` 这种当日记藏起来
-            val rest = name.substring(10)
-            if (rest.isNotEmpty() && !rest.matches(blockSuffixRegex)) return null
-            return date
+            return blockSequenceOf(name)
         }
 
         /** 规范化模型或用户给出的路径，不合法时返回 null */
@@ -212,11 +203,10 @@ fun List<MemoryFile>.groupByDirectory(): List<Pair<String, List<MemoryFile>>> =
         // 钉选文件不管原来在哪个目录，都并到根目录那一组去：和 profile、preferences 摆在一起
         .groupBy { if (it.pinned) "/" else it.directory }
         .map { (directory, files) ->
-            // 日记倒序：越新的越靠上。压缩块按「日期-时分秒」命名，名字倒排就是时间倒排；
+            // 日记倒序：越新的越靠上。压缩块按顺序编号，编号越大越靠上；
             // 展开全部时，正在上下文里的那几块仍然留在顶部，不会一展开就被挤到列表末尾。
-            // 比的是去掉 .md 的名字：带上后缀时「2026-11-03.md」会排在同一天的块前面
             directory to if (directory == MemoryFile.DIARY_DIR) {
-                files.sortedByDescending { it.name }
+                files.sortedByDescending { MemoryFile.diarySequenceOf(it.path) ?: 0 }
             } else {
                 files
             }

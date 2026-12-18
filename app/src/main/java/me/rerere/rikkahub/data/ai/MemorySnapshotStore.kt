@@ -100,7 +100,7 @@ internal val snapshotJson = Json {
  * 召回库由检索独占（只追加）、日记目录只由系统写，两者都不参与回滚。
  */
 internal fun isLongTerm(path: String): Boolean =
-    path != RECALL_PATH && MemoryFile.diaryDateOf(path) == null
+    path != RECALL_PATH && MemoryFile.diarySequenceOf(path) == null
 
 /**
  * 立即做梦的回滚：一份快照，存在应用私有目录里，不走数据库（不为此加一次迁移）。

@@ -7,9 +7,7 @@ import me.rerere.rikkahub.data.repository.MemoryWriteResult
 import me.rerere.rikkahub.data.skills.SkillFrontmatterParser
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlin.math.ceil
 
 private const val TAG = "MemoryBlock"
@@ -29,23 +27,21 @@ private const val MILLIS_PER_DAY = 24L * 60 * 60 * 1000
  */
 internal const val DIGESTED_KEEP_DAYS = 7L
 
-private val BLOCK_NAME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd-HHmmss")
-
 /**
  * 压缩块：一次压缩产出一个文件，里面是摘要正文 + 它覆盖了哪段对话。
  *
  * 生命周期的全部信息都在这个文件上：
  * - `pending`：还没被做梦提炼过，会注入系统提示词
- * - `digested`：已经提炼成 recall 条目，不再注入（文件留着当日记看）
+ * - `digested`：已经提炼成 recall 条目/剧情梗概，不再注入（文件留着当原文看）
  *
- * 升级前写下的按天日记（`/diary/2026-10-29.md`）没有 `status`，一律当成 `digested`：
- * 它们本来就已经被老逻辑整理过了，不能因为升级就把历史重新消化一遍。
+ * 文件按 `story-0001` 这样的顺序编号命名，不带真实日期：模型会看到块的路径和块名，
+ * 真实日期戳会干扰它对剧情时间的判断。顺序靠编号大小排。
  */
 data class MemoryBlock(
     val path: String,
     val name: String,
     val status: Status,
-    /** 产出这个块的对话；老的按天日记没有 */
+    /** 产出这个块的对话 */
     val conversationId: String?,
     /** 覆盖范围的起止（epoch millis），做梦靠它回原文里挑消息 */
     val fromMs: Long?,
@@ -58,20 +54,23 @@ data class MemoryBlock(
 
     val isPending: Boolean get() = status == Status.PENDING
 
-    /** 块归属的日期：有覆盖范围时用结束那天，老日记用文件名里的日期 */
+    /** 块在时间线上的序号，来自文件名 story-0001；手工构造的测试块没有时排最前 */
+    val sequence: Int get() = MemoryFile.blockSequenceOf(name) ?: 0
+
+    /** 块归属的日期：用覆盖范围的结束时间；只有界面注入统计还用得到，不发给模型 */
     val date: LocalDate
-        get() = toMs?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
-            ?: runCatching { LocalDate.parse(name.take(10)) }.getOrDefault(LocalDate.MIN)
+        get() = (toMs ?: fromMs)
+            ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }
+            ?: LocalDate.MIN
 
     companion object {
         /**
-         * 从记忆文件解析出块。[file] 不是日记目录下的文件时返回 null。
+         * 从记忆文件解析出块。[file] 不是 /diary/ 下的 story-NNNN 编号文件时返回 null。
          *
-         * 没写 `status` 的老日记也返回一个块（已整理、无覆盖范围），
-         * 这样它还能当锚点用，行为跟升级前一致。
+         * 没写 `status` 的块也返回一个块（按已整理），文件受损时仍能当锚点用。
          */
         fun parse(file: MemoryFile): MemoryBlock? {
-            if (MemoryFile.diaryDateOf(file.path) == null) return null
+            if (MemoryFile.diarySequenceOf(file.path) == null) return null
             val name = file.path.substringAfterLast('/').removeSuffix(".md")
             val status = when (file.meta("status")?.lowercase()) {
                 "pending" -> Status.PENDING
@@ -92,10 +91,10 @@ data class MemoryBlock(
         }
 
         /**
-         * 落一个待整理的新块，返回它。文件名是「日期-时分秒」，重名时往后加序号。
+         * 落一个待整理的新块，返回它。文件名按库里最大序号 + 1 排成 `story-0001`。
          *
          * 正文只放摘要，元信息全部在 frontmatter 里：日期用 epoch millis 存，
-         * 避免 YAML 把 `2026-10-29T14:30:12` 解析成日期对象导致读回来是 null。
+         * 避免 YAML 把时间字符串解析成日期对象导致读回来是 null。
          */
         suspend fun create(
             repository: MemoryRepository,
@@ -104,9 +103,8 @@ data class MemoryBlock(
             fromMs: Long,
             toMs: Long,
             summary: String,
-            now: LocalDateTime = LocalDateTime.now(),
         ): MemoryBlock {
-            val name = uniqueName(repository, memoryId, now)
+            val name = nextName(repository, memoryId)
             val path = MemoryFile.blockPathOf(name)
             val content = SkillFrontmatterParser.compose(
                 linkedMapOf(
@@ -131,19 +129,18 @@ data class MemoryBlock(
             )
         }
 
-        private suspend fun uniqueName(
+        private suspend fun nextName(
             repository: MemoryRepository,
             memoryId: String,
-            now: LocalDateTime,
         ): String {
-            val base = now.format(BLOCK_NAME_FORMAT)
-            var candidate = base
-            var suffix = 2
-            while (repository.getFile(memoryId, MemoryFile.blockPathOf(candidate)) != null) {
-                candidate = "$base-$suffix"
-                suffix++
+            // 按已有块的最大序号往后排：比名字排序更准，也不依赖当前时间
+            var seq = (repository.getFiles(memoryId)
+                .mapNotNull { MemoryFile.diarySequenceOf(it.path) }
+                .maxOrNull() ?: 0) + 1
+            while (repository.getFile(memoryId, MemoryFile.blockPathOf(MemoryFile.blockNameOf(seq))) != null) {
+                seq++
             }
-            return candidate
+            return MemoryFile.blockNameOf(seq)
         }
     }
 }
@@ -277,7 +274,7 @@ fun List<MemoryBlock>.blocksToInject(
     val usable = filter { it.summary.isNotBlank() }
     val pending = usable.filter { it.isPending }
         .map { InjectedBlock(it, it.summary, truncated = false) }
-    val digested = usable.filterNot { it.isPending }.sortedByDescending { it.name }
+    val digested = usable.filterNot { it.isPending }.sortedByDescending { it.sequence }
 
     val picked = mutableListOf<InjectedBlock>()
     // 待整理先占位；它超过预算时这里被压到 0，下面第一块就装不下、直接 break
@@ -301,7 +298,7 @@ fun List<MemoryBlock>.blocksToInject(
             else -> break
         }
     }
-    return (pending + picked).sortedBy { it.block.name }
+    return (pending + picked).sortedBy { it.block.sequence }
 }
 
 /**

@@ -30,9 +30,9 @@ class MemorySnapshotTest {
         assertTrue(isLongTerm("/topics/food.md"))
         // 召回库只追加、结构写不坏，不该跟着回滚
         assertFalse(isLongTerm("/recall.md"))
-        // 日记目录只由系统写，做梦只翻状态不改正文
-        assertFalse(isLongTerm("/diary/2026-12-10.md"))
-        assertFalse(isLongTerm("/diary/2026-12-10-143012.md"))
+        // 压缩块只由系统写，做梦只翻状态不改正文
+        assertFalse(isLongTerm("/diary/story-0001.md"))
+        assertFalse(isLongTerm("/diary/story-0012.md"))
     }
 
     @Test
@@ -44,7 +44,7 @@ class MemorySnapshotTest {
                 file("/profile.md", "old"),
                 file("/topics/new-after-dream.md", "created"),
                 file("/recall.md", "- (2026-12-10) 一条"),
-                file("/diary/2026-12-10-143012.md", "块"),
+                file("/diary/story-0003.md", "块"),
             ),
         )
 

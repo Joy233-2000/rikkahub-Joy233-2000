@@ -1,7 +1,6 @@
 package me.rerere.rikkahub.data.ai
 
 import me.rerere.rikkahub.data.model.MemoryFile
-import java.time.LocalDate
 
 /**
  * 剧情梗概：后台把总结「经过」按事件段切开，每段一条约原文 15%、不超过 120 字的梗概。
@@ -36,15 +35,13 @@ internal const val RECAP_DIR = "/recap"
 /** 一条梗概条目 */
 data class StoryDigestEntry(
     val id: String,
-    /** 产出它的压缩块名（`2026-12-08-083015`） */
+    /** 产出它的压缩块名（`story-0001`） */
     val block: String,
     /** 全局序号，越大越新。窗口和批次都按它排 */
     val order: Int,
     /** 这一段的梗概，约原文 15%、最多 120 字 */
     val digest: String,
-) {
-    val date: LocalDate get() = blockDateOf(block)
-}
+)
 
 /**
  * 一个块切出的全部条目。
@@ -62,13 +59,6 @@ data class StoryDigestFile(
 private val DIGEST_HEADING = Regex("(?m)^## (S-\\d+)\\s*$")
 private const val DIGEST_MARKER = "梗概："
 private const val LEGACY_SLICE_MARKER = "切片："
-
-/** `/diary/2026-12-08-083015.md` 里的日期；解析不出来时退回今天，排序不至于崩 */
-private fun blockDateOf(block: String): LocalDate =
-    runCatching { LocalDate.parse(block.take(10)) }.getOrDefault(LocalDate.MIN)
-
-/** 块名对应的日期，界面上显示用 */
-internal fun blockDate(block: String): LocalDate = blockDateOf(block)
 
 /**
  * 解析一个梗概文件；不是梗概目录下的文件、或者一条都解析不出来时返回 null。
@@ -111,7 +101,7 @@ internal fun composeStoryDigest(
 ): String = buildString {
     appendLine("---")
     appendLine("name: digest-$block")
-    appendLine("title: ${block.take(10)} 剧情梗概")
+    appendLine("title: $block 剧情梗概")
     appendLine("description: $block 那次压缩切出的 ${digests.size} 条剧情梗概")
     appendLine("block: $block")
     appendLine("base: $baseOrder")
@@ -184,7 +174,7 @@ internal fun withoutCurrentState(summary: String): String {
  * 返回按块名正序（旧到新）。整篇注入的块不列梗概，免得同一段内容在上下文里出现两次。
  */
 internal fun List<MemoryFile>.roleplayFullBlocks(): List<MemoryBlock> {
-    val blocks = mapNotNull { MemoryBlock.parse(it) }.sortedBy { it.name }
+    val blocks = mapNotNull { MemoryBlock.parse(it) }.sortedBy { it.sequence }
     val latest = blocks.takeLast(ROLEPLAY_FULL_BLOCKS).map { it.name }.toSet()
     return blocks.filter { it.name in latest || it.isPending }
 }

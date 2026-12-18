@@ -23,13 +23,13 @@ class RoleplayMemoryPromptTest {
         "---\nname: $name\nstatus: ${if (pending) "pending" else "digested"}\n---\n$body",
     )
 
-    /** 块名带日期，覆盖范围的终点也落在同一天，注入时标出来的日期才对得上 */
+    /** 待整理的块：覆盖时间有真实日期，但文件名和注入内容里都不该露出来 */
     private fun pendingBlock(): MemoryFile {
         val at = java.time.LocalDate.of(2026, 12, 8)
             .atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         return file(
-            "/diary/2026-12-08-083015.md",
-            "---\nname: 2026-12-08-083015\nstatus: pending\nconversation: c-1\n" +
+            "/diary/story-0003.md",
+            "---\nname: story-0003\nstatus: pending\nconversation: c-1\n" +
                 "fromMs: $at\ntoMs: $at\n---\n## 经过\n澄把伞塞给了他。",
         )
     }
@@ -58,9 +58,9 @@ class RoleplayMemoryPromptTest {
             listOf(
                 profile(),
                 recap(),
-                block("2026-11-20-090000", pending = false, body = "更早的正文不该出现。"),
-                digest("2026-11-20-090000", 3, listOf("澄把伞塞给他，自己淋着回了宿舍")),
-                block("2026-12-01-090000", pending = false, body = "中间那块的正文。"),
+                block("story-0001", pending = false, body = "更早的正文不该出现。"),
+                digest("story-0001", 3, listOf("澄把伞塞给他，自己淋着回了宿舍")),
+                block("story-0002", pending = false, body = "中间那块的正文。"),
                 pendingBlock(),
             )
         )
@@ -68,12 +68,11 @@ class RoleplayMemoryPromptTest {
         // 梗概带编号，模型靠它追溯原文；组上那一行给出原文文件（日记原文，不是梗概文件）
         assertTrue(prompt.contains("澄把伞塞给他，自己淋着回了宿舍"))
         assertTrue(prompt.contains("↳ S-0003"))
-        assertTrue(prompt.contains("· /diary/2026-11-20-090000.md"))
+        assertTrue(prompt.contains("· /diary/story-0001.md"))
         assertFalse(prompt.contains("更早的正文不该出现。"))
         // 最新两块整篇给
-        assertTrue(prompt.contains("<latest_summary date=\"2026-12-01\">"))
+        assertTrue(prompt.contains("<latest_summary>"))
         assertTrue(prompt.contains("中间那块的正文。"))
-        assertTrue(prompt.contains("<latest_summary date=\"2026-12-08\">"))
         assertTrue(prompt.contains("澄把伞塞给了他。"))
     }
 
@@ -82,12 +81,12 @@ class RoleplayMemoryPromptTest {
         val prompt = buildRoleplayMemoryPrompt(
             listOf(
                 profile(),
-                block("2026-11-20-090000", pending = false, body = "最早那块的正文。"),
-                digest("2026-11-20-090000", 1, listOf("最早那块的一条梗概")),
-                block("2026-12-01-090000", pending = false, body = "最新前一块的正文。"),
-                digest("2026-12-01-090000", 2, listOf("不该出现的第二条梗概")),
-                block("2026-12-08-090000", pending = false, body = "最新那块的正文。"),
-                digest("2026-12-08-090000", 3, listOf("不该出现的第三条梗概")),
+                block("story-0001", pending = false, body = "最早那块的正文。"),
+                digest("story-0001", 1, listOf("最早那块的一条梗概")),
+                block("story-0002", pending = false, body = "最新前一块的正文。"),
+                digest("story-0002", 2, listOf("不该出现的第二条梗概")),
+                block("story-0003", pending = false, body = "最新那块的正文。"),
+                digest("story-0003", 3, listOf("不该出现的第三条梗概")),
             )
         )
         assertTrue(prompt.contains("最新前一块的正文。"))
@@ -104,12 +103,12 @@ class RoleplayMemoryPromptTest {
     @Test
     fun `only the newest summary keeps its current state section`() {
         val older = block(
-            "2026-12-01-090000",
+            "story-0001",
             pending = false,
             body = "## 经过\n\n旧的经过。\n\n## 此刻\n\n旧的快照不该出现。",
         )
         val newer = block(
-            "2026-12-08-090000",
+            "story-0002",
             pending = false,
             body = "## 经过\n\n新的经过。\n\n## 此刻\n\n新的快照要保留。",
         )
@@ -127,14 +126,33 @@ class RoleplayMemoryPromptTest {
         val prompt = buildRoleplayMemoryPrompt(
             listOf(
                 profile(),
-                block("2026-11-20-090000", pending = true, body = "很早以前没整理的正文。"),
-                digest("2026-11-20-090000", 1, listOf("这条梗概不该出现")),
-                block("2026-12-01-090000", pending = false, body = "中间块的正文。"),
-                block("2026-12-08-090000", pending = false, body = "最新块的正文。"),
+                block("story-0001", pending = true, body = "很早以前没整理的正文。"),
+                digest("story-0001", 1, listOf("这条梗概不该出现")),
+                block("story-0002", pending = false, body = "中间块的正文。"),
+                pendingBlock(),
             )
         )
         assertTrue(prompt.contains("很早以前没整理的正文。"))
         assertFalse(prompt.contains("这条梗概不该出现"))
+    }
+
+    @Test
+    fun `the memory block never exposes real dates to the model`() {
+        val prompt = buildRoleplayMemoryPrompt(
+            listOf(
+                profile(),
+                recap(),
+                block("story-0001", pending = false, body = "更早的正文。"),
+                digest("story-0001", 1, listOf("更早的梗概")),
+                block("story-0002", pending = false, body = "中间块的正文。"),
+                pendingBlock(),
+            )
+        )
+        assertFalse(prompt.contains("2026-"))
+        assertFalse(prompt.contains("12-08"))
+        assertFalse(prompt.contains("date=\""))
+        assertTrue(prompt.contains("· /diary/story-0001.md"))
+        assertTrue(prompt.contains("↳ S-0001"))
     }
 
     @Test

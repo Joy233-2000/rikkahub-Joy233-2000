@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.ZoneId
 
 class MemoryPromptTest {
     private val today = LocalDate.of(2026, 10, 23)
@@ -24,16 +25,23 @@ class MemoryPromptTest {
         """.trimIndent(),
         updatedAt = 0,
     )
-    private val diary = MemoryFile(
-        path = MemoryFile.diaryPathOf(today.minusDays(1)),
-        content = "- 早上去了医院，下午回公司加班到十点\n- 说这周不想再聊搬家的事\n",
-        updatedAt = 0,
+    /** 压缩块：按 story-0001 顺序编号，覆盖日期放在 frontmatter 的起止时间里 */
+    private fun block(sequence: Int, date: LocalDate, body: String): MemoryFile {
+        val ms = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val name = MemoryFile.blockNameOf(sequence)
+        return MemoryFile(
+            path = MemoryFile.blockPathOf(name),
+            content = "---\nname: $name\nstatus: digested\nfromMs: $ms\ntoMs: $ms\n---\n$body",
+            updatedAt = 0,
+        )
+    }
+
+    private val diary = block(
+        2,
+        today.minusDays(1),
+        "- 早上去了医院，下午回公司加班到十点\n- 说这周不想再聊搬家的事\n",
     )
-    private val older = MemoryFile(
-        path = MemoryFile.diaryPathOf(today.minusDays(3)),
-        content = "- 三天前的事\n",
-        updatedAt = 0,
-    )
+    private val older = block(1, today.minusDays(3), "- 三天前的事\n")
 
     private fun String.block(tag: String) = substringAfter("<$tag").substringAfter(">").substringBefore("</$tag>").trim()
 
@@ -87,7 +95,7 @@ class MemoryPromptTest {
 
     @Test
     fun `every block is injected while it fits the budget, oldest first`() {
-        val todays = MemoryFile(MemoryFile.diaryPathOf(today), "- 今天的事\n", updatedAt = 0)
+        val todays = block(3, today, "- 今天的事\n")
 
         val prompt = buildMemoryPrompt(listOf(diary, todays, older), today)
 
@@ -105,8 +113,8 @@ class MemoryPromptTest {
     @Test
     fun `blocks past the budget are left out instead of being cut in half`() {
         val long = "长".repeat(3000) // ≈2000 token，两份就是 4000，超过 3000 的预算
-        val todays = MemoryFile(MemoryFile.diaryPathOf(today), long, updatedAt = 0)
-        val yesterday = MemoryFile(MemoryFile.diaryPathOf(today.minusDays(1)), long, updatedAt = 0)
+        val todays = block(2, today, long)
+        val yesterday = block(1, today.minusDays(1), long)
 
         val prompt = buildMemoryPrompt(listOf(yesterday, todays), today)
 
@@ -128,7 +136,7 @@ class MemoryPromptTest {
 
     @Test
     fun `the proactive prompt carries the newest block only, and no write rules`() {
-        val todays = MemoryFile(MemoryFile.diaryPathOf(today), "- 今天的事\n", updatedAt = 0)
+        val todays = block(3, today, "- 今天的事\n")
         val prompt = buildProactiveMemoryPrompt(listOf(profile, food, older, diary, todays))
 
         // 主动消息没有工具也不写记忆：规则、写入格式、文件清单都不给它

@@ -2,6 +2,7 @@ package me.rerere.rikkahub.data.ai
 
 import me.rerere.rikkahub.data.model.Assistant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,6 +109,20 @@ class StoryConsolidationTest {
 
         val long = "字".repeat(RECAP_MAX_CHARS + 200)
         assertEquals(RECAP_MAX_CHARS, cleanRecapText(long).length)
+    }
+
+    @Test
+    fun `recap input carries ids and digests without real dates`() {
+        val input = buildRecapInput(
+            listOf(
+                StoryDigestEntry("S-0001", "story-0001", 1, "澄把伞塞给他。"),
+                StoryDigestEntry("S-0002", "story-0002", 2, "第二天他走了。"),
+            )
+        )
+        assertTrue(input.contains("- S-0001 澄把伞塞给他。"))
+        assertTrue(input.contains("- S-0002 第二天他走了。"))
+        assertFalse(input.contains("2026"))
+        assertFalse(input.contains("（"))
     }
 
     @Test

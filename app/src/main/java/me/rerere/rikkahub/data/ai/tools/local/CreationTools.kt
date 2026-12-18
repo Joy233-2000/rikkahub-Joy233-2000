@@ -40,7 +40,7 @@ internal const val CREATION_DEFAULT_WORLDBOOK_INJECT_DEPTH = 2
 internal const val CREATION_DEFAULT_WORLDBOOK_SCAN_DEPTH = 2
 
 private const val MAX_CREATION_NAME_CHARS = 200
-private const val MAX_CREATION_CONTENT_CHARS = 20_000
+internal const val MAX_CREATION_CONTENT_CHARS = 20_000
 private const val MAX_CREATION_DESCRIPTION_CHARS = 2_000
 private const val MAX_CREATION_KEYWORDS = 30
 private const val MAX_CREATION_KEYWORD_CHARS = 100
@@ -128,6 +128,59 @@ internal fun upsertCreationQuickMessage(
         item = item,
         created = true,
     )
+}
+
+internal fun appendCreationQuickMessage(
+    settings: Settings,
+    id: Uuid,
+    addition: String,
+): CreationEdit<QuickMessage> {
+    val extra = addition.trim()
+    if (extra.isEmpty()) return CreationEdit(settings, error = "追加的正文不能为空")
+    val existing = settings.quickMessages.firstOrNull { it.id == id }
+        ?: return CreationEdit(settings, error = "找不到这条快捷消息，可能已经被删除了")
+    val merged = appendContent(existing.content, extra)
+    if (merged.length > MAX_CREATION_CONTENT_CHARS) {
+        return CreationEdit(settings, error = "追加后正文超过 $MAX_CREATION_CONTENT_CHARS 字")
+    }
+    val updated = existing.copy(content = merged)
+    return CreationEdit(
+        settings = settings.copy(
+            quickMessages = settings.quickMessages.map { if (it.id == id) updated else it }
+        ),
+        item = updated,
+    )
+}
+
+internal fun appendCreationModeInjection(
+    settings: Settings,
+    id: Uuid,
+    addition: String,
+): CreationEdit<PromptInjection.ModeInjection> {
+    val extra = addition.trim()
+    if (extra.isEmpty()) return CreationEdit(settings, error = "追加的正文不能为空")
+    val existing = settings.modeInjections.firstOrNull { it.id == id }
+        ?: return CreationEdit(settings, error = "找不到这条模式注入，可能已经被删除了")
+    val merged = appendContent(existing.content, extra)
+    if (merged.length > MAX_CREATION_CONTENT_CHARS) {
+        return CreationEdit(settings, error = "追加后正文超过 $MAX_CREATION_CONTENT_CHARS 字")
+    }
+    // 只改正文：名称、位置、优先级、角色等原样保留
+    val updated = existing.copy(content = merged)
+    return CreationEdit(
+        settings = settings.copy(
+            modeInjections = settings.modeInjections.map { if (it.id == id) updated else it }
+        ),
+        item = updated,
+    )
+}
+
+/** 追加正文时只在已有内容后面补分隔，不改动原有文字 */
+private fun appendContent(current: String, addition: String): String = when {
+    current.isBlank() -> addition
+    current.endsWith("\n\n") -> current + addition
+    current.endsWith("\n") -> current + "\n" + addition
+    else -> current + "\n\n" + addition
 }
 
 internal fun deleteCreationQuickMessage(
@@ -387,9 +440,12 @@ internal fun deleteCreationLorebook(
  */
 fun buildCreationTools(settingsStore: SettingsStore): List<Tool> = listOf(
     listCreationLibraryTool(settingsStore),
+    readCreationItemTool(settingsStore),
     saveQuickMessageTool(settingsStore),
+    appendQuickMessageTool(settingsStore),
     deleteQuickMessageTool(settingsStore),
     saveModeInjectionTool(settingsStore),
+    appendModeInjectionTool(settingsStore),
     deleteModeInjectionTool(settingsStore),
     readLorebookTool(settingsStore),
     saveLorebookTool(settingsStore),
@@ -404,16 +460,18 @@ private const val CREATION_SYSTEM_PROMPT = """
 - 只有用户明确让你写、改或删时才动这些工具；平时不要主动保存，也不要改用户没提到的东西。
 - 新建的内容只进公共素材库，不会挂到任何助手，也还没有对任何角色生效。写完要告诉用户：已保存，需要到对应角色助手的扩展里手动开启。
 - 你只负责标题、名称、关键词和正文。注入位置、优先级、触发方式等规则由系统用保守默认值处理，不要自己选，也不要改。用户问起可以告诉他去提示词管理里调整。
-- 改已有内容前先看清楚当前内容（快捷消息/模式注入/世界书列表用 list_creation_library，世界书条目的正文用 read_lorebook），不要凭印象改或重复新建。
-- 已经被某个角色启用的条目，修改或删除会弹确认；用户没同意就不要重试或换路径硬改。
+- 改已有内容前先看清楚当前内容：快捷消息和模式注入先用 list_creation_library 看到标题和编号（列表里不含正文），需要看正文或整体重写时用 read_creation_item 只读那一条；世界书条目的正文用 read_lorebook。
+- 只是往已有快捷消息或模式注入里增加一段文字时，用 append_quick_message / append_mode_injection 直接追加，不要先读全文再整篇重写。
+- 已经被某个角色启用的条目，修改、追加或删除会弹确认；用户没同意就不要重试或换路径硬改。
 </creation_mode>
 """.trimIndent()
 
 private fun listCreationLibraryTool(settingsStore: SettingsStore): Tool = Tool(
     name = "list_creation_library",
     description = """
-        List items in the shared creation library. kind=quick_messages returns id/title/content;
-        kind=mode_injections returns id/name/content; kind=lorebooks returns books with entry
+        List items in the shared creation library for locating one by title. kind=quick_messages returns
+        id and title only; kind=mode_injections returns id and name only (content is omitted to save
+        context: use read_creation_item for one item's content); kind=lorebooks returns books with entry
         ids, titles and keywords (entry content is omitted, use read_lorebook for it).
     """.trimIndent().replace("\n", " "),
     systemPrompt = { _, _ -> CREATION_SYSTEM_PROMPT },
@@ -442,7 +500,6 @@ private fun listCreationLibraryTool(settingsStore: SettingsStore): Tool = Tool(
                     add(buildJsonObject {
                         put("id", item.id.toString())
                         put("title", item.title)
-                        put("content", item.content)
                     })
                 }
 
@@ -450,7 +507,6 @@ private fun listCreationLibraryTool(settingsStore: SettingsStore): Tool = Tool(
                     add(buildJsonObject {
                         put("id", item.id.toString())
                         put("name", item.name)
-                        put("content", item.content)
                     })
                 }
 
@@ -481,11 +537,66 @@ private fun listCreationLibraryTool(settingsStore: SettingsStore): Tool = Tool(
     },
 )
 
+private fun readCreationItemTool(settingsStore: SettingsStore): Tool = Tool(
+    name = "read_creation_item",
+    description = """
+        Read one quick message or mode injection by id, including its full content. Use this after
+        list_creation_library when you need the current text to rewrite an item. For lorebooks use read_lorebook.
+    """.trimIndent().replace("\n", " "),
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("kind", buildJsonObject {
+                    put("type", "string")
+                    put("enum", buildJsonArray {
+                        add("quick_messages")
+                        add("mode_injections")
+                    })
+                    put("description", "Which kind of item to read.")
+                })
+                put("id", requiredString("Id returned by list_creation_library."))
+            },
+            required = listOf("kind", "id"),
+        )
+    },
+    execute = { args ->
+        val kind = args.jsonObject.reqString("kind")
+        val id = args.jsonObject.optId("id") ?: return@Tool jsonError("缺少 id")
+        val settings = settingsStore.settingsFlow.value
+        when (kind) {
+            "quick_messages" -> {
+                val item = settings.quickMessages.firstOrNull { it.id == id }
+                    ?: return@Tool jsonError("找不到这条快捷消息，可能已经被删除了")
+                toolJson(buildJsonObject {
+                    put("kind", kind)
+                    put("id", item.id.toString())
+                    put("title", item.title)
+                    put("content", item.content)
+                }.toString())
+            }
+
+            "mode_injections" -> {
+                val item = settings.modeInjections.firstOrNull { it.id == id }
+                    ?: return@Tool jsonError("找不到这条模式注入，可能已经被删除了")
+                toolJson(buildJsonObject {
+                    put("kind", kind)
+                    put("id", item.id.toString())
+                    put("name", item.name)
+                    put("content", item.content)
+                }.toString())
+            }
+
+            else -> jsonError("kind 只能是 quick_messages 或 mode_injections")
+        }
+    },
+)
+
 private fun saveQuickMessageTool(settingsStore: SettingsStore): Tool = Tool(
     name = "save_quick_message",
     description = """
         Create or update a quick message in the shared library. Omit id to create a new one;
         pass id to update the title and content of an existing one. Only title and content are editable.
+        To add text to an existing item without rewriting its current content, use append_quick_message instead.
     """.trimIndent().replace("\n", " "),
     parameters = {
         InputSchema.Obj(
@@ -520,6 +631,46 @@ private fun saveQuickMessageTool(settingsStore: SettingsStore): Tool = Tool(
             put("title", item.title)
             put("created", result.created)
             put("message", if (result.created) CREATED_NOTE else UPDATED_NOTE)
+        }.toString())
+    },
+)
+
+private fun appendQuickMessageTool(settingsStore: SettingsStore): Tool = Tool(
+    name = "append_quick_message",
+    description = """
+        Append a new paragraph to the end of an existing quick message without reading or rewriting
+        its current content. Pass the id from list_creation_library and the text to add.
+    """.trimIndent().replace("\n", " "),
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("id", requiredString("Id of the quick message to append to."))
+                put("content", requiredString("Text to append to the end of the quick message."))
+            },
+            required = listOf("id", "content"),
+        )
+    },
+    needsApproval = { args ->
+        runCatching {
+            val id = args.jsonObject.optString("id")?.let { Uuid.parse(it) } ?: return@runCatching false
+            settingsStore.settingsFlow.value.assistants.any { id in it.quickMessageIds }
+        }.getOrDefault(false)
+    },
+    execute = { args ->
+        val id = args.jsonObject.optId("id") ?: return@Tool jsonError("缺少 id")
+        val content = args.jsonObject.reqString("content")
+        var edit: CreationEdit<QuickMessage>? = null
+        settingsStore.update { current ->
+            appendCreationQuickMessage(current, id, content).also { edit = it }.settings
+        }
+        val result = requireNotNull(edit)
+        result.error?.let { return@Tool jsonError(it) }
+        val item = requireNotNull(result.item)
+        toolJson(buildJsonObject {
+            put("ok", true)
+            put("id", item.id.toString())
+            put("title", item.title)
+            put("message", "已追加到快捷消息「${item.title}」。")
         }.toString())
     },
 )
@@ -559,6 +710,7 @@ private fun saveModeInjectionTool(settingsStore: SettingsStore): Tool = Tool(
         Create or update a mode injection in the shared library. Omit id to create a new one;
         pass id to update the name and content of an existing one. Only name and content are editable;
         injection position, priority and role stay at their defaults when created and are preserved when updated.
+        To add text to an existing item without rewriting its current content, use append_mode_injection instead.
     """.trimIndent().replace("\n", " "),
     parameters = {
         InputSchema.Obj(
@@ -593,6 +745,47 @@ private fun saveModeInjectionTool(settingsStore: SettingsStore): Tool = Tool(
             put("name", item.name)
             put("created", result.created)
             put("message", if (result.created) CREATED_NOTE else UPDATED_NOTE)
+        }.toString())
+    },
+)
+
+private fun appendModeInjectionTool(settingsStore: SettingsStore): Tool = Tool(
+    name = "append_mode_injection",
+    description = """
+        Append a new paragraph to the end of an existing mode injection without reading or rewriting
+        its current content. Pass the id from list_creation_library and the text to add. Name, position,
+        priority and role are left untouched.
+    """.trimIndent().replace("\n", " "),
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("id", requiredString("Id of the mode injection to append to."))
+                put("content", requiredString("Text to append to the end of the mode injection."))
+            },
+            required = listOf("id", "content"),
+        )
+    },
+    needsApproval = { args ->
+        runCatching {
+            val id = args.jsonObject.optString("id")?.let { Uuid.parse(it) } ?: return@runCatching false
+            settingsStore.settingsFlow.value.assistants.any { id in it.modeInjectionIds }
+        }.getOrDefault(false)
+    },
+    execute = { args ->
+        val id = args.jsonObject.optId("id") ?: return@Tool jsonError("缺少 id")
+        val content = args.jsonObject.reqString("content")
+        var edit: CreationEdit<PromptInjection.ModeInjection>? = null
+        settingsStore.update { current ->
+            appendCreationModeInjection(current, id, content).also { edit = it }.settings
+        }
+        val result = requireNotNull(edit)
+        result.error?.let { return@Tool jsonError(it) }
+        val item = requireNotNull(result.item)
+        toolJson(buildJsonObject {
+            put("ok", true)
+            put("id", item.id.toString())
+            put("name", item.name)
+            put("message", "已追加到模式注入「${item.name}」。")
         }.toString())
     },
 )
