@@ -9,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 class MemoryBlockTest {
@@ -55,8 +56,22 @@ class MemoryBlockTest {
     }
 
     @Test
-    fun `日期命名的旧文件不再当成块`() {
-        assertNull(MemoryBlock.parse(block("2026-10-22", null, day = "2026-10-22", body = "老日记")))
+    fun `日常日期命名的块同样能解析`() {
+        val parsed = MemoryBlock.parse(
+            block("2026-10-22-143012", "digested", day = "2026-10-22", at = "14:30", body = "去了医院")
+        )!!
+        assertEquals("2026-10-22-143012", parsed.name)
+        assertEquals(0, parsed.sequence)
+        assertEquals(MemoryBlock.Status.DIGESTED, parsed.status)
+        assertEquals(LocalDate.of(2026, 10, 22), parsed.date)
+        assertEquals("去了医院", parsed.summary)
+
+        // 更早的按天日记，没有起止时间：日期从文件名来
+        val legacy = MemoryBlock.parse(block("2026-10-21", null, body = "老日记"))!!
+        assertEquals(MemoryBlock.Status.DIGESTED, legacy.status)
+        assertEquals(LocalDate.of(2026, 10, 21), legacy.date)
+        assertNull(legacy.fromMs)
+
         assertNull(MemoryBlock.parse(block("notes", "pending")))
     }
 
@@ -97,6 +112,24 @@ class MemoryBlockTest {
 
         assertEquals(
             listOf("story-0002", "story-0003"),
+            picked.map { it.block.name },
+        )
+        assertTrue(picked.none { it.truncated })
+    }
+
+    @Test
+    fun `日常日期命名的块按日期时间从新到旧装填`() {
+        val body = "a".repeat(400) // 约 100 token
+        val blocks = listOf(
+            block("2026-10-27-100000", "digested", body = body),
+            block("2026-10-28-100000", "digested", body = body),
+            block("2026-10-29-100000", "digested", body = body),
+        ).mapNotNull { MemoryBlock.parse(it) }
+
+        val picked = blocks.blocksToInject(budgetTokens = 250)
+
+        assertEquals(
+            listOf("2026-10-28-100000", "2026-10-29-100000"),
             picked.map { it.block.name },
         )
         assertTrue(picked.none { it.truncated })
@@ -239,18 +272,18 @@ class MemoryBlockTest {
     }
 
     @Test
-    fun `新块按序号命名且不复用删掉的编号`() = runBlocking {
+    fun `剧情新块按序号命名且不复用删掉的编号`() = runBlocking {
         val repository = MemoryRepository(FakeMemoryDAO())
 
-        val first = MemoryBlock.create(repository, "assistant", "c-1", 1_000L, 2_000L, "第一段")
-        val second = MemoryBlock.create(repository, "assistant", "c-1", 3_000L, 4_000L, "第二段")
+        val first = MemoryBlock.create(repository, "assistant", "c-1", 1_000L, 2_000L, "第一段", roleplay = true)
+        val second = MemoryBlock.create(repository, "assistant", "c-1", 3_000L, 4_000L, "第二段", roleplay = true)
         assertEquals("story-0001", first.name)
         assertEquals("/diary/story-0001.md", first.path)
         assertEquals("story-0002", second.name)
 
         // 删掉第一块后仍从最大序号往后排，不会把旧编号捡回来
         repository.deleteFile("assistant", first.path)
-        val third = MemoryBlock.create(repository, "assistant", "c-1", 5_000L, 6_000L, "第三段")
+        val third = MemoryBlock.create(repository, "assistant", "c-1", 5_000L, 6_000L, "第三段", roleplay = true)
         assertEquals("story-0003", third.name)
         assertEquals(3, third.sequence)
 
@@ -258,5 +291,25 @@ class MemoryBlockTest {
         assertTrue(saved.content.contains("status: pending"))
         assertTrue(saved.content.contains("第三段"))
         assertEquals(3, MemoryBlock.parse(saved)!!.sequence)
+    }
+
+    @Test
+    fun `日常新块按创建时刻命名，同一秒重名时加序号`() = runBlocking {
+        val repository = MemoryRepository(FakeMemoryDAO())
+        val now = LocalDateTime.of(2026, 12, 18, 8, 30, 15)
+
+        val first = MemoryBlock.create(repository, "assistant", "c-1", 1_000L, 2_000L, "第一段", now = now)
+        assertEquals("2026-12-18-083015", first.name)
+        assertEquals("/diary/2026-12-18-083015.md", first.path)
+        assertEquals(0, first.sequence)
+
+        val second = MemoryBlock.create(repository, "assistant", "c-1", 3_000L, 4_000L, "第二段", now = now)
+        assertEquals("2026-12-18-083015-2", second.name)
+
+        val next = MemoryBlock.create(repository, "assistant", "c-1", 5_000L, 6_000L, "第三段", now = now.plusMinutes(1))
+        assertEquals("2026-12-18-083115", next.name)
+
+        val saved = repository.getFile("assistant", first.path)!!
+        assertEquals("2026-12-18-083015", MemoryBlock.parse(saved)!!.name)
     }
 }

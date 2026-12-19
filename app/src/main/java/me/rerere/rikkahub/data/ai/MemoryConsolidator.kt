@@ -751,7 +751,7 @@ class MemoryConsolidator(
         }
 
         val units = mutableListOf<DigestUnit>()
-        val ordered = slices.sortedWith(compareBy({ it.date }, { it.block.sequence }))
+        val ordered = slices.sortedWith(compareBy({ it.date }, { it.block.name }))
         for ((key, group) in ordered.groupBy { it.date to it.block.path }) {
             val date = key.first
             val block = group.first().block

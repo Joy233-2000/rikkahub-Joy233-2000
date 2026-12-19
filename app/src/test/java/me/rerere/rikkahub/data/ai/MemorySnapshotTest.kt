@@ -33,6 +33,9 @@ class MemorySnapshotTest {
         // 压缩块只由系统写，做梦只翻状态不改正文
         assertFalse(isLongTerm("/diary/story-0001.md"))
         assertFalse(isLongTerm("/diary/story-0012.md"))
+        // 日常助手的日期命名块同样不进快照
+        assertFalse(isLongTerm("/diary/2026-12-10.md"))
+        assertFalse(isLongTerm("/diary/2026-12-10-143012.md"))
     }
 
     @Test
@@ -45,6 +48,7 @@ class MemorySnapshotTest {
                 file("/topics/new-after-dream.md", "created"),
                 file("/recall.md", "- (2026-12-10) 一条"),
                 file("/diary/story-0003.md", "块"),
+                file("/diary/2026-12-10-143012.md", "日常块"),
             ),
         )
 

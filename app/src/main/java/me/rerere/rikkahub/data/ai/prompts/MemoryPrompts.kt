@@ -314,7 +314,7 @@ internal fun buildProactiveMemoryPrompt(files: List<MemoryFile>): String = build
         appendPinnedMemory(file)
     }
     val newest = files.mapNotNull { MemoryBlock.parse(it) }
-        .maxWithOrNull(compareBy({ it.date }, { it.sequence }))
+        .maxWithOrNull(compareBy({ it.date }, { it.name }))
     if (newest != null && newest.summary.isNotBlank()) {
         appendLine()
         appendBlock(InjectedBlock(newest, newest.summary.trim(), truncated = false))

@@ -116,6 +116,18 @@ class MemoryDiaryPurgeTest {
     }
 
     @Test
+    fun `日期命名的日常日记同样参与过期清理`() = runBlocking {
+        write("2026-10-19-100000", "digested", digestedAt = now - 8 * day)
+        write("2026-10-22-100000", "digested", digestedAt = now - 1 * day)
+
+        val deleted = purgeDigestedBlocks(repository, memoryId, now)
+
+        assertEquals(1, deleted)
+        assertNull(fileOf("2026-10-19-100000"))
+        assertNotNull(fileOf("2026-10-22-100000"))
+    }
+
+    @Test
     fun `日记之外的文件不参与清理`() = runBlocking {
         repository.writeFile(
             memoryId,

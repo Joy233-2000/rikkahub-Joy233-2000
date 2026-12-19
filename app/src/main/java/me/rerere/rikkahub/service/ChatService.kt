@@ -1319,6 +1319,8 @@ class ChatService(
                 toMs = compressed.last().createdAt.toInstant(TimeZone.currentSystemDefault())
                     .toEpochMilliseconds(),
                 summary = summary,
+                // 剧情块用 story 顺序编号、不带日期；日常块保留日期时间名
+                roleplay = roleplay,
             ).name
         } else {
             null
