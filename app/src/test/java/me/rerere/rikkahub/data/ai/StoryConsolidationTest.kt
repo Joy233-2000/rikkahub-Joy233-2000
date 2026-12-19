@@ -1,6 +1,11 @@
 package me.rerere.rikkahub.data.ai
 
+import kotlinx.coroutines.runBlocking
+import me.rerere.rikkahub.data.ai.prompts.STORY_DIGEST_PROMPT
 import me.rerere.rikkahub.data.model.Assistant
+import me.rerere.rikkahub.data.model.MemoryFile
+import me.rerere.rikkahub.data.repository.FakeMemoryDAO
+import me.rerere.rikkahub.data.repository.MemoryRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 剧情后台整理的纯逻辑：模型输出怎么解、追加怎么去重、前情提要怎么洗。
+ * 剧情后台整理的纯逻辑：模型输出怎么解、前情提要怎么洗、用户设定文件怎么自动补建。
  *
  * 这些逻辑最容易出的问题是「模型没按格式来时静默丢数据」，
  * 所以每条都盯住一个具体的坏输入。
@@ -56,47 +61,31 @@ class StoryConsolidationTest {
     }
 
     @Test
-    fun `appends are parsed into list lines`() {
-        val raw = """
-            <digest>梗概</digest>
-            <profile_append>
-            - 澄是镇上药店的学徒
-            她和店长关系不好
-            </profile_append>
-            <preferences_append>
-            - 希望第三人称、慢节奏
-            </preferences_append>
-        """.trimIndent()
-
-        val appends = parseStoryAppendOutput(raw)
-        assertEquals(
-            listOf("- 澄是镇上药店的学徒", "- 她和店长关系不好"),
-            appends.profile,
-        )
-        assertEquals(listOf("- 希望第三人称、慢节奏"), appends.preferences)
+    fun `the digest prompt no longer asks the background model to edit user files`() {
+        assertFalse(STORY_DIGEST_PROMPT.contains("profile_append"))
+        assertFalse(STORY_DIGEST_PROMPT.contains("preferences_append"))
+        assertTrue(STORY_DIGEST_PROMPT.contains("<digest>"))
     }
 
     @Test
-    fun `no append section means nothing to write`() {
-        val appends = parseStoryAppendOutput("<digest>梗概</digest>")
-        assertTrue(appends.isEmpty)
-    }
+    fun `enabling roleplay creates empty user files and leaves existing content alone`() = runBlocking {
+        val repository = MemoryRepository(FakeMemoryDAO())
 
-    @Test
-    fun `appending skips lines that are already there`() {
-        val current = "- 澄是镇上药店的学徒\n"
+        val created = ensureRoleplayUserFiles(repository, "assistant")
+        assertEquals(listOf(MemoryFile.PROFILE_PATH, MemoryFile.PREFERENCES_PATH), created)
+        assertTrue(repository.getFile("assistant", MemoryFile.PROFILE_PATH)!!.content.isEmpty())
+        assertTrue(repository.getFile("assistant", MemoryFile.PREFERENCES_PATH)!!.content.isEmpty())
 
-        assertNull(mergeStoryLines(current, listOf("- 澄是镇上药店的学徒")))
-        assertNull(mergeStoryLines(current, emptyList()))
+        // 已有内容一个字不动，只补缺的那份
+        repository.writeFile("assistant", MemoryFile.PROFILE_PATH, "玩家是旅人\n")
+        repository.deleteFile("assistant", MemoryFile.PREFERENCES_PATH)
+        val refilled = ensureRoleplayUserFiles(repository, "assistant")
+        assertEquals(listOf(MemoryFile.PREFERENCES_PATH), refilled)
+        assertEquals("玩家是旅人\n", repository.getFile("assistant", MemoryFile.PROFILE_PATH)!!.content)
+        assertTrue(repository.getFile("assistant", MemoryFile.PREFERENCES_PATH)!!.content.isEmpty())
 
-        val merged = mergeStoryLines(current, listOf("- 澄是镇上药店的学徒", "- 店长姓周"))
-        assertEquals("- 澄是镇上药店的学徒\n- 店长姓周\n", merged)
-    }
-
-    @Test
-    fun `appending to a file without trailing newline keeps a line break`() {
-        val merged = mergeStoryLines("- 澄是药店的学徒", listOf("- 店长姓周"))
-        assertEquals("- 澄是药店的学徒\n- 店长姓周\n", merged)
+        // 都齐了再调用不会重复建
+        assertTrue(ensureRoleplayUserFiles(repository, "assistant").isEmpty())
     }
 
     @Test

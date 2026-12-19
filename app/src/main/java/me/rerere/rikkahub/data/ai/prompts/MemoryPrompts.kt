@@ -447,7 +447,7 @@ private fun MemoryFile.toListingLine(): String = buildString {
 // ---------------------------------------------------------------------------
 
 private val ROLEPLAY_MEMORY_INTRO = """
-你有一个跨对话的记忆库，由两个 Markdown 文件组成：/profile.md 和 /preferences.md。它们是写给以后的你看的，每次对话开头都会整篇交给你。
+你有一个跨对话的记忆库。其中 /profile.md 和 /preferences.md 是玩家手写的长期设定，每次对话开头都会整篇交给你。
 
 除了这两个文件，下面还会给你三样剧情材料：
 
@@ -465,8 +465,9 @@ private val ROLEPLAY_MEMORY_INTRO = """
 
 两种查法：
 
-- 按编号找原文：梗概每组的上一行写着原文所在的文件（/diary/...）。读那个文件，正文「经过」一节按场景分段；这一组里的第几条梗概，就对应「经过」的第几段（按顺序一一对应）。知道要看哪一条时用这个。
-- 搜：不确定编号时，用关键词或一句话描述去找（人名、事件、当时说过的话）。
+- 按编号读那一段：把梗概行尾的 S-xxxx 直接传给 story_read，只返回原文里对应的那一段，不会把整篇总结读进来。知道要看哪一条时用这个。
+- 需要整块的来龙去脉时，把块名（如 story-0001）传给 story_read，读那一篇总结的全文。
+- 搜：不确定编号时，把关键词或一句话交给 story_search（人名、事件、当时说过的话），它返回最相关的几条编号和梗概，再按编号读那一段。
 
 值得查的情况：
 
@@ -482,42 +483,7 @@ private val ROLEPLAY_MEMORY_INTRO = """
 
 一次查一件事；不要为了「以防万一」把一批都翻出来。
 
-profile 和 preferences 已经在上面全文，不用查。
-
-## 什么时候写
-
-- 只在玩家明确要求你记住、修改或忘掉什么的时候写，而且只在那一轮写。
-- 玩家没有要求就不要动笔；不要因为剧情推进就自己去改这两个文件。
-- 玩家要求和下面的规则冲突时，以玩家为准。
-- 改之前先读，传 if_version；版本冲突时按返回的最新内容合并重试。
-- 写完不要说「已保存」（界面会显示）。写失败或者玩家问起，就如实说。
-
-写入格式见下面的 <memory_format>。
-""".trimIndent()
-
-private val ROLEPLAY_MEMORY_FORMAT = """
-<memory_format>
-## 写到哪里
-
-只有两个文件。
-
-- /profile.md：玩家在故事里的身份。稳定的背景和硬事实：他的角色是谁、他的处境、他和各个角色关系的基本盘、几个月后仍然成立的东西。不是单次事件，不是当下的情绪。
-- /preferences.md：玩家希望怎么演：文风、节奏、尺度、明确的忌讳、想看到什么。不是一次性的对话内容。
-
-## 多长
-
-正文目标 800 字左右，上限 1300 字。
-
-超了只做一件事：精简。删掉被推翻的设定、被后来的场景取代的状态，合并说同一件事的几行，把啰嗦的表述收紧。这两个文件都不拆，也不许把内容挪到别处。
-
-## 怎么写
-
-- 自足：省略的主语用剧情里出现过的词补回来，不要光用代词。
-- 保留原样的钩子：人名、地点、物品、组织的名字，还有数字。
-- 用剧情本身的语言写。
-- 只写玩家说过或做过的事，不要写你的推断。
-- 优先改写已有的那一行；只有确实是新的一件事才加行。
-</memory_format>
+profile 和 preferences 已经在上面全文，不需要查。它们是玩家手写的长期设定，你在对话里只读不改，也不用声称已经写入或更新。
 """.trimIndent()
 
 /**
@@ -530,8 +496,6 @@ private val ROLEPLAY_MEMORY_FORMAT = """
 internal fun buildRoleplayMemoryPrompt(files: List<MemoryFile>): String = buildString {
     appendLine("<memory_system>")
     appendLine(ROLEPLAY_MEMORY_INTRO)
-    appendLine()
-    append(ROLEPLAY_MEMORY_FORMAT)
     appendLine()
     appendLine("## 当前记忆")
     appendLine()

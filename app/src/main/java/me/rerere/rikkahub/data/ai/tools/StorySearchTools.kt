@@ -1,0 +1,293 @@
+package me.rerere.rikkahub.data.ai.tools
+
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import me.rerere.ai.core.InputSchema
+import me.rerere.ai.core.Tool
+import me.rerere.ai.ui.UIMessagePart
+import me.rerere.rikkahub.data.ai.MemoryBlock
+import me.rerere.rikkahub.data.ai.StoryPassage
+import me.rerere.rikkahub.data.ai.StoryVectorStore
+import me.rerere.rikkahub.data.ai.allStoryPassages
+import me.rerere.rikkahub.data.ai.isStoryPassageId
+import me.rerere.rikkahub.data.ai.storyPassageOf
+import me.rerere.rikkahub.data.model.MemoryFile
+import me.rerere.rikkahub.data.repository.MemoryRepository
+
+object StorySearchToolNames {
+    const val SEARCH = "story_search"
+    const val READ = "story_read"
+}
+
+private const val DEFAULT_LIMIT = 5
+private const val MAX_LIMIT = 10
+private const val MAX_READ_IDS = 20
+private const val MAX_READ_BLOCKS = 4
+
+/**
+ * 剧情模式主对话的全部记忆工具：只有只读的搜索和按编号/整块读取。
+ *
+ * 剧情模式的 profile 与 preferences 由后台整理维护，主对话不再挂 `memory_read`
+ * / `memory_write` 等原生读写工具，免得模型把“改记忆文件”当成动手的首选。
+ */
+fun buildRoleplayMemoryTools(
+    repository: MemoryRepository,
+    assistantId: String,
+    vectorStore: StoryVectorStore?,
+    vectorEnabled: Boolean,
+): List<Tool> = listOf(
+    buildStorySearchTool(repository, assistantId, vectorStore, vectorEnabled),
+    buildStoryReadTool(repository, assistantId),
+)
+
+/**
+ * 按剧情片段编号读原文，或按块读整篇总结（只读）。
+ *
+ * - `ids`：梗概行尾的 `S-xxxx`，只返回「经过」里对应的那一段原文，不把整篇读进来。
+ * - `blocks`：块名（`story-0001`）或路径（`/diary/story-0001.md`），返回该块总结正文；
+ *   只给正文，不返回 frontmatter 里的起止时间戳，避免真实日期干扰剧情时间感。
+ */
+fun buildStoryReadTool(
+    repository: MemoryRepository,
+    assistantId: String,
+): Tool = Tool(
+    name = StorySearchToolNames.READ,
+    description = "Read story material from the compressed diary (read-only). " +
+        "Pass ids (S-xxxx from story_search or a digest line) to read only those passages of the summary. " +
+        "Pass blocks (e.g. story-0001 or /diary/story-0001.md) to read that whole summary.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("ids", buildJsonObject {
+                    put("type", "array")
+                    put("items", buildJsonObject { put("type", "string") })
+                    put("description", "Digest passage ids such as [\"S-0007\"]. Reads only those passages.")
+                })
+                put("blocks", buildJsonObject {
+                    put("type", "array")
+                    put("items", buildJsonObject { put("type", "string") })
+                    put("description", "Summary blocks such as [\"story-0001\"] or [\"/diary/story-0001.md\"].")
+                })
+            },
+        )
+    },
+    execute = { args ->
+        val ids = args.jsonObject.stringList("ids").take(MAX_READ_IDS)
+        val blockInputs = args.jsonObject.stringList("blocks").take(MAX_READ_BLOCKS)
+        if (ids.isEmpty() && blockInputs.isEmpty()) error("ids or blocks is required")
+
+        val files = repository.getFiles(assistantId)
+        val notFound = mutableListOf<String>()
+
+        val passages = ids.mapNotNull { raw ->
+            if (!isStoryPassageId(raw)) {
+                notFound.add(raw)
+                return@mapNotNull null
+            }
+            val passage = files.storyPassageOf(raw)
+            if (passage == null) notFound.add(raw)
+            passage
+        }
+
+        val blocks = blockInputs.mapNotNull { raw ->
+            val name = raw.trim().let {
+                if (it.startsWith("${MemoryFile.DIARY_DIR}/")) {
+                    it.removePrefix("${MemoryFile.DIARY_DIR}/").removeSuffix(".md")
+                } else {
+                    it.removeSuffix(".md")
+                }
+            }
+            if (MemoryFile.blockSequenceOf(name) == null) {
+                notFound.add(raw)
+                return@mapNotNull null
+            }
+            val file = files.find { it.path == MemoryFile.blockPathOf(name) }
+            val block = file?.let { MemoryBlock.parse(it) }
+            if (block == null || block.summary.isBlank()) {
+                notFound.add(raw)
+                return@mapNotNull null
+            }
+            name to block
+        }
+
+        val json = buildJsonObject {
+            put("passages", buildJsonArray {
+                passages.forEach { passage ->
+                    add(buildJsonObject {
+                        put("id", passage.id)
+                        put("block", passage.block)
+                        put("file", MemoryFile.blockPathOf(passage.block))
+                        put("content", passage.text)
+                    })
+                }
+            })
+            if (blocks.isNotEmpty()) {
+                put("blocks", buildJsonArray {
+                    blocks.forEach { (name, block) ->
+                        add(buildJsonObject {
+                            put("block", name)
+                            put("file", MemoryFile.blockPathOf(name))
+                            put("content", block.summary.trim())
+                        })
+                    }
+                })
+            }
+            if (notFound.isNotEmpty()) {
+                put("not_found", buildJsonArray { notFound.distinct().forEach { add(it) } })
+            }
+        }.toString()
+        listOf(UIMessagePart.Text(json))
+    },
+)
+
+/** 接受字符串数组，也容忍模型直接传单个字符串 */
+private fun kotlinx.serialization.json.JsonObject.stringList(key: String): List<String> =
+    when (val value = this[key]) {
+        is JsonArray -> value.mapNotNull { element ->
+            when (element) {
+                is JsonPrimitive -> element.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                else -> null
+            }
+        }.distinct()
+
+        is JsonPrimitive -> listOfNotNull(value.contentOrNull?.trim()?.takeIf { it.isNotEmpty() })
+        else -> emptyList()
+    }
+
+/**
+ * 剧情原文切片的只读搜索（仅剧情模式挂）：按关键词或一句话找回相关段落。
+ *
+ * 只返回 `S-xxxx` 编号、所属块和梗概，不返回整段原文——模型选定编号后再用
+ * `story_read` 按编号取那一段。和 conversation_search 分工：那边搜原始聊天记录，
+ * 这边搜压缩总结的切片。没有向量索引时退回关键词匹配，不会阻塞对话。
+ */
+fun buildStorySearchTool(
+    repository: MemoryRepository,
+    assistantId: String,
+    vectorStore: StoryVectorStore?,
+    vectorEnabled: Boolean,
+): Tool = Tool(
+    name = StorySearchToolNames.SEARCH,
+    description = "Search the saved story passages (compressed diary) by keywords or a short description. " +
+        "Returns matching digest ids (S-xxxx) with one-line summaries; pass an id to story_read to read " +
+        "that passage's full text. Use this for plot details; raw chat history is conversation_search.",
+    parameters = {
+        InputSchema.Obj(
+            properties = buildJsonObject {
+                put("query", buildJsonObject {
+                    put("type", "string")
+                    put("description", "Keywords or a short description, e.g. a character, event or what was said.")
+                })
+                put("limit", buildJsonObject {
+                    put("type", "integer")
+                    put("description", "How many passages to return (1-$MAX_LIMIT, default $DEFAULT_LIMIT).")
+                })
+            },
+            required = listOf("query"),
+        )
+    },
+    execute = { args ->
+        val query = args.jsonObject["query"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        if (query.isEmpty()) error("query is required")
+        val limit = (args.jsonObject["limit"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: DEFAULT_LIMIT)
+            .coerceIn(1, MAX_LIMIT)
+        val files = repository.getFiles(assistantId)
+        val passages = files.allStoryPassages()
+        val cosines = if (vectorEnabled && vectorStore != null && passages.isNotEmpty()) {
+            runCatching { vectorStore.cosines(assistantId, query, passages.map { it.text }) }.getOrNull()
+        } else {
+            null
+        }
+        val hits = rankStoryPassages(passages, query, cosines, limit)
+        val json = buildJsonObject {
+            put("query", query)
+            put("results", buildJsonArray {
+                hits.forEach { passage ->
+                    add(buildJsonObject {
+                        put("id", passage.id)
+                        put("block", passage.block)
+                        put("file", MemoryFile.blockPathOf(passage.block))
+                        put("digest", passage.digest)
+                    })
+                }
+            })
+        }.toString()
+        listOf(UIMessagePart.Text(json))
+    },
+)
+
+/** 一条搜索结果：段落本身和排序分 */
+internal data class StorySearchHit(val passage: StoryPassage, val score: Double)
+
+/**
+ * 给段落排序取前 [limit] 条。
+ *
+ * 有可用的向量时以余弦为主、关键词命中做小幅加分；一条向量都没有（开关关着、
+ * 索引还没建好、嵌入器未就绪）就纯靠关键词命中。关键词只用来找候选，
+ * 不做停用词之类的重度处理——这里搜的是剧情，专名和原话往往就是靠子串命中。
+ */
+internal fun rankStoryPassages(
+    passages: List<StoryPassage>,
+    query: String,
+    cosines: DoubleArray? = null,
+    limit: Int = DEFAULT_LIMIT,
+): List<StoryPassage> {
+    if (passages.isEmpty() || query.isBlank() || limit <= 0) return emptyList()
+    val terms = queryTerms(query)
+    val hasVector = cosines != null && cosines.size == passages.size && cosines.any { !it.isNaN() }
+    val hits = passages.mapIndexedNotNull { index, passage ->
+        val lexical = lexicalScore(passage, terms)
+        val score = if (cosines != null && hasVector) {
+            val cos = cosines[index]
+            val semantic = if (cos.isNaN()) 0.0 else cos.coerceAtLeast(0.0)
+            semantic + lexical * 0.02
+        } else {
+            lexical
+        }
+        if (score > 0.0) StorySearchHit(passage, score) else null
+    }
+    return hits
+        .sortedWith(
+            compareByDescending<StorySearchHit> { it.score }
+                .thenByDescending { it.passage.id.removePrefix("S-").toIntOrNull() ?: 0 }
+        )
+        .take(limit)
+        .map { it.passage }
+}
+
+/** 关键词打分：梗概里命中权重高一点（它是这件事的浓缩），原文里命中也算 */
+private fun lexicalScore(passage: StoryPassage, terms: List<String>): Double {
+    if (terms.isEmpty()) return 0.0
+    var score = 0.0
+    for (term in terms) {
+        if (passage.digest.contains(term, ignoreCase = true)) score += 2.0
+        else if (passage.text.contains(term, ignoreCase = true)) score += 1.0
+    }
+    return score
+}
+
+/**
+ * 查询词：拉丁词/数字按词切，中文连续段切成单字和二元组（没有分词器时也能命中）。
+ */
+private fun queryTerms(query: String): List<String> {
+    val normalized = query.lowercase()
+    val terms = LinkedHashSet<String>()
+    Regex("""[a-z0-9_]+""").findAll(normalized).forEach { terms += it.value }
+    Regex("""[\u3400-\u9fff]+""").findAll(normalized).forEach { match ->
+        val run = match.value
+        if (run.length == 1) {
+            terms += run
+        } else {
+            for (i in 0 until run.length - 1) terms += run.substring(i, i + 2)
+        }
+    }
+    terms.removeAll { it.isBlank() }
+    return terms.toList()
+}

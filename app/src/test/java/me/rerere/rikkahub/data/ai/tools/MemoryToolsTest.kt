@@ -196,41 +196,36 @@ class MemoryToolsTest {
     }
 
     @Test
-    fun `roleplay mode may read diary originals but still cannot write them`() = runBlocking {
+    fun `daily mode keeps its memory tools and cannot read diary blocks`() = runBlocking {
         repository.writeFile("assistant", "/diary/story-0002.md", "---\nname: story-0002\n---\n原文")
-        val dailyTools = buildMemoryTools(repository, "assistant").associateBy { it.name }
-        val roleplayTools = buildMemoryTools(repository, "assistant", allowDiaryRead = true).associateBy { it.name }
+        repository.writeFile("assistant", "/topics/note.md", "- [stated] Likes tea\n")
 
-        suspend fun callWith(
-            tools: Map<String, me.rerere.ai.core.Tool>,
-            name: String,
-            args: JsonObjectBuilder.() -> Unit,
-        ): JsonObject {
-            val output = tools.getValue(name).execute(buildJsonObject(args))
-            return Json.parseToJsonElement((output.single() as UIMessagePart.Text).text).jsonObject
-        }
+        // 日常模式仍挂着完整的读写工具
+        assertEquals(
+            setOf(
+                MemoryToolNames.READ,
+                MemoryToolNames.WRITE,
+                MemoryToolNames.STR_REPLACE,
+                MemoryToolNames.APPEND,
+            ),
+            tools.keys,
+        )
 
-        // 日常模式仍然读不到日记
-        val dailyRead = callWith(dailyTools, MemoryToolNames.READ) {
-            put("path", "/diary/story-0002.md")
+        val read = call(MemoryToolNames.READ) {
+            put(
+                "path",
+                buildJsonArray {
+                    add("/diary/story-0002.md")
+                    add("S-0001")
+                    add("/topics/note.md")
+                },
+            )
         }
-        assertTrue(dailyRead.getValue("files").jsonArray.isEmpty())
-        assertEquals(listOf("/diary/story-0002.md"), dailyRead.getValue("not_found").jsonArray.map { it.jsonPrimitive.content })
-
-        // 剧情模式能读原文
-        val roleplayRead = callWith(roleplayTools, MemoryToolNames.READ) {
-            put("path", "/diary/story-0002.md")
-        }
-        val file = roleplayRead.getValue("files").jsonArray.single().jsonObject
-        assertTrue(file.string("content")!!.contains("原文"))
-
-        // 写仍然被拒
-        val write = callWith(roleplayTools, MemoryToolNames.WRITE) {
-            put("path", "/diary/story-0002.md")
-            put("content", "改")
-            put("if_version", "new")
-        }
-        assertTrue(write.string("error")!!.contains("written by the system only"))
+        assertEquals(listOf("/topics/note.md"), read.getValue("files").jsonArray.map { it.jsonObject.string("path") })
+        assertEquals(
+            listOf("/diary/story-0002.md", "S-0001"),
+            read.getValue("not_found").jsonArray.map { it.jsonPrimitive.content },
+        )
     }
 
     @Test

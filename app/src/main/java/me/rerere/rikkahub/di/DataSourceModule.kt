@@ -149,6 +149,7 @@ val dataSourceModule = module {
             conversationRepo = get(),
             settingsStore = get(),
             recallVectorStore = get(),
+            storyVectorStore = get(),
         )
     }
 

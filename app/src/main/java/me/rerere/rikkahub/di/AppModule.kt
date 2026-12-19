@@ -10,6 +10,7 @@ import me.rerere.rikkahub.data.ai.OnnxEmbedder
 import me.rerere.rikkahub.data.ai.ProactiveWeatherProvider
 import me.rerere.rikkahub.data.ai.RecallVector
 import me.rerere.rikkahub.data.ai.RecallVectorStore
+import me.rerere.rikkahub.data.ai.StoryVectorStore
 import me.rerere.rikkahub.data.ai.ScheduledMessageScheduler
 import me.rerere.rikkahub.data.ai.ScheduledMessageStore
 import me.rerere.rikkahub.data.ai.tools.ChatToolFactory
@@ -123,6 +124,7 @@ val appModule = module {
             skillManager = get(),
             workspaceRepository = get(),
             recallVectorStore = get(),
+            storyVectorStore = get(),
             backgroundShellManager = get(),
             scheduledMessageStore = get(),
             scheduledMessageScheduler = get(),
@@ -153,6 +155,16 @@ val appModule = module {
     // 接口绑定与具体类共用同一实例：ChatRequestFactory 依赖 RecallVector，
     // MemoryConsolidator/AssistantDetailVM 依赖具体类 RecallVectorStore
     single<RecallVector> { get<RecallVectorStore>() }
+
+    // 剧情原文切片（S-xxxx）的向量侧车索引，给 story_search 用；和 recall 索引分开放
+    single {
+        StoryVectorStore(
+            context = get(),
+            memoryRepository = get(),
+            embedder = get(),
+            appScope = get(),
+        )
+    }
 
     single {
         ChatRequestFactory(

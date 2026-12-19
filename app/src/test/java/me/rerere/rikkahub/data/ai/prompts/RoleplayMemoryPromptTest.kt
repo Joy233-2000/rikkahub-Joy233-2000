@@ -159,11 +159,31 @@ class RoleplayMemoryPromptTest {
     fun `the model is told it may look things up on its own`() {
         val prompt = buildRoleplayMemoryPrompt(listOf(profile()))
         assertTrue(prompt.contains("不用等玩家开口"))
-        assertTrue(prompt.contains("按编号找原文"))
-        assertTrue(prompt.contains("/diary/"))
+        assertTrue(prompt.contains("按编号读那一段"))
+        assertTrue(prompt.contains("story_read"))
+        assertTrue(prompt.contains("story_search"))
         assertTrue(prompt.contains("搜："))
         // 剧情模式没有清单，也没有「关于用户的记录」这种陪伴式说法
         assertFalse(prompt.contains("<memory_listing>"))
+    }
+
+    @Test
+    fun `profile and preferences are player-written read-only files`() {
+        val prompt = buildRoleplayMemoryPrompt(listOf(profile()))
+        assertTrue(prompt.contains("玩家手写的长期设定"))
+        assertTrue(prompt.contains("只读不改"))
+        assertFalse(prompt.contains("由后台在整理剧情时维护"))
+    }
+
+    @Test
+    fun `the roleplay prompt carries no memory write rules`() {
+        val prompt = buildRoleplayMemoryPrompt(listOf(profile()))
+        assertFalse(prompt.contains("memory_read"))
+        assertFalse(prompt.contains("memory_write"))
+        assertFalse(prompt.contains("memory_append"))
+        assertFalse(prompt.contains("memory_str_replace"))
+        assertFalse(prompt.contains("<memory_format>"))
+        assertFalse(prompt.contains("什么时候写"))
     }
 
     @Test

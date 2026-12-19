@@ -8,6 +8,7 @@ import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.RecallVectorStore
+import me.rerere.rikkahub.data.ai.StoryVectorStore
 import me.rerere.rikkahub.data.ai.ScheduledMessageScheduler
 import me.rerere.rikkahub.data.ai.ScheduledMessageStore
 import me.rerere.rikkahub.data.ai.mcp.McpManager
@@ -49,6 +50,7 @@ class ChatToolFactory(
     private val skillManager: SkillManager,
     private val workspaceRepository: WorkspaceRepository,
     private val recallVectorStore: RecallVectorStore,
+    private val storyVectorStore: StoryVectorStore,
     private val backgroundShellManager: BackgroundShellManager,
     private val scheduledMessageStore: ScheduledMessageStore,
     private val scheduledMessageScheduler: ScheduledMessageScheduler,
@@ -77,22 +79,33 @@ class ChatToolFactory(
                 )
             }
             if (assistant.enableMemory) {
-                addAll(
-                    buildMemoryTools(
-                        repository = memoryRepository,
-                        assistantId = assistant.memoryId,
-                        writeHint = MEMORY_CHAT_WRITE_HINT,
-                        // 召回库由后台整理独占；主对话只维护 profile/preferences/topics
-                        allowRecallWrite = false,
-                        // 剧情模式的梗概只有一句话，细节要回日记原文追溯；日常模式仍不给读
-                        allowDiaryRead = assistant.roleplayMode,
-                        onRecallWrite = {
-                            if (settings.vectorRecallEnabled) {
-                                recallVectorStore.syncAfterConsolidation(assistant.memoryId)
-                            }
-                        },
+                if (assistant.roleplayMode) {
+                    // 剧情模式只给只读的搜索与按段读取；profile/preferences 由后台整理维护，
+                    // 主对话不再提供 memory_read / memory_write 等原生读写工具
+                    addAll(
+                        buildRoleplayMemoryTools(
+                            repository = memoryRepository,
+                            assistantId = assistant.memoryId,
+                            vectorStore = storyVectorStore,
+                            vectorEnabled = settings.vectorRecallEnabled,
+                        )
                     )
-                )
+                } else {
+                    addAll(
+                        buildMemoryTools(
+                            repository = memoryRepository,
+                            assistantId = assistant.memoryId,
+                            writeHint = MEMORY_CHAT_WRITE_HINT,
+                            // 召回库由后台整理独占；主对话只维护 profile/preferences/topics
+                            allowRecallWrite = false,
+                            onRecallWrite = {
+                                if (settings.vectorRecallEnabled) {
+                                    recallVectorStore.syncAfterConsolidation(assistant.memoryId)
+                                }
+                            },
+                        )
+                    )
+                }
             }
             if (shouldUseExternalWebSearch(assistant, model)) {
                 addAll(createSearchTools(settings))

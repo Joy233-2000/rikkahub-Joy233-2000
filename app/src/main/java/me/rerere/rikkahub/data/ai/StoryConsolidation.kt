@@ -2,12 +2,15 @@ package me.rerere.rikkahub.data.ai
 
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
+import me.rerere.rikkahub.data.repository.MemoryRepository
+import me.rerere.rikkahub.data.repository.MemoryWriteResult
 
 /**
  * 剧情模式后台整理的纯逻辑：模型输出的解析、落盘格式的组装。
  *
  * 分成这一步是有意的：编号、顺序、切段这些是程序的事，不该交给模型。
- * 模型只负责「这一段讲的事写成一句话」和「挑出要追加的长期设定」。
+ * 模型只负责「这一段讲的事写成一句话」和「旧梗概压成前情提要」，
+ * 玩家设定文件 profile / preferences 不由后台改动。
  */
 
 /** 一条梗概最多这么长：120 个字，够装下结果和情绪转折，再长就挤占窗口 */
@@ -31,8 +34,6 @@ internal fun minBlocksFor(assistants: List<Assistant>): Int = MIN_BLOCKS_TO_RUN
 internal fun digestPathOf(block: String): String = "$DIGEST_DIR/$block.md"
 
 private val DIGEST_TAG = Regex("""<digest>\s*(.*?)\s*</digest>""", RegexOption.DOT_MATCHES_ALL)
-private val PROFILE_TAG = Regex("""<profile_append>\s*(.*?)\s*</profile_append>""", RegexOption.DOT_MATCHES_ALL)
-private val PREFERENCES_TAG = Regex("""<preferences_append>\s*(.*?)\s*</preferences_append>""", RegexOption.DOT_MATCHES_ALL)
 
 /**
  * 从一次逐段调用的输出里取出一条梗概；没按标签写或者写成空时返回 null。
@@ -68,39 +69,31 @@ private fun capDigest(text: String, max: Int): String {
     return if (cut >= max / 2) head.substring(0, cut + 1).trimEnd() else head.trimEnd()
 }
 
-/** 模型顺带提出要补进两个长期文件的条目 */
-internal data class StoryAppends(
-    val profile: List<String>,
-    val preferences: List<String>,
-) {
-    val isEmpty: Boolean get() = profile.isEmpty() && preferences.isEmpty()
-}
-
-internal fun parseStoryAppendOutput(raw: String): StoryAppends = StoryAppends(
-    profile = PROFILE_TAG.find(raw)?.groupValues?.get(1)?.let(::linesOf) ?: emptyList(),
-    preferences = PREFERENCES_TAG.find(raw)?.groupValues?.get(1)?.let(::linesOf) ?: emptyList(),
-)
-
-private fun linesOf(block: String): List<String> = block
-    .lineSequence()
-    .map { it.trim() }
-    .filter { it.isNotEmpty() }
-    .map { if (it.startsWith("- ") || it.startsWith("* ")) it else "- $it" }
-    .toList()
+/**
+ * 剧情模式下由用户手动维护的两个长期设定文件。
+ *
+ * 后台整理与主对话模型都不再改动它们；开启剧情模式时自动补建空文件，
+ * 删掉后下次进入该助手的页面时也会补回来，保证始终有一个稳定的编辑入口。
+ */
+internal val ROLEPLAY_USER_FILES = listOf(MemoryFile.PROFILE_PATH, MemoryFile.PREFERENCES_PATH)
 
 /**
- * 把新条目追加到文件末尾；一行都没有、或全都已经写过，返回 null。
- *
- * 只追加不改写：后台整理最容易出的错就是「整篇重写」，而那正是之前那次事故的形态。
- * 追加最坏只是多几行重复，不会把整篇抹掉。超长由仓库层的字数上限把关。
+ * 确保剧情助手的 profile / preferences 存在：缺哪个建哪个（空白），已有的内容一个字不动。
+ * 返回这次新建的路径列表。
  */
-internal fun mergeStoryLines(current: String, lines: List<String>): String? {
-    if (lines.isEmpty()) return null
-    val existing = current.lineSequence().map { it.trim() }.toSet()
-    val fresh = lines.filter { it !in existing }
-    if (fresh.isEmpty()) return null
-    val separator = if (current.isEmpty() || current.endsWith("\n")) "" else "\n"
-    return current + separator + fresh.joinToString("\n") + "\n"
+internal suspend fun ensureRoleplayUserFiles(
+    repository: MemoryRepository,
+    memoryId: String,
+): List<String> {
+    val created = mutableListOf<String>()
+    for (path in ROLEPLAY_USER_FILES) {
+        if (repository.getFile(memoryId, path) != null) continue
+        when (repository.writeFile(memoryId, path, "", MemoryRepository.NEW_FILE_VERSION)) {
+            is MemoryWriteResult.Success -> created += path
+            else -> Unit
+        }
+    }
+    return created
 }
 
 /** 前情提要只要正文：模型偶尔会自带标题或「前情提要」字样，去掉，长度也压到上限内 */

@@ -178,22 +178,19 @@ class StoryDigestTest {
     }
 
     @Test
-    fun `a batch is only sealed once it is big enough`() {
-        val few = listOf(digestOf("story-0002", base = 1, count = 10))
-        val overflow = few.digestWindow(budgetTokens = entryTokens).overflow
-        // 不到 20 条不该固化，否则前情提要会碎成一地
-        assertTrue(storyRecapBatch(overflow, absorbedUpTo = 0, batchTokens = 60, minEntries = 20).isEmpty())
-    }
+    fun `a batch is sealed by tokens, not by entry count`() {
+        val overflow = listOf(digestOf("story-0002", base = 1, count = 10))
+            .digestWindow(budgetTokens = entryTokens).overflow
 
-    @Test
-    fun `a batch takes the oldest entries and stops at the token budget`() {
-        val files = listOf(digestOf("story-0002", base = 1, count = 30))
-        val overflow = files.digestWindow(budgetTokens = entryTokens).overflow
-        val batch = storyRecapBatch(overflow, absorbedUpTo = 0, batchTokens = entryTokens * 5, minEntries = 20)
-
-        assertEquals(20, batch.size)
-        assertEquals("S-0001", batch.first().id)
-        assertEquals(20, batch.last().order)
+        // 词条再多，总量没到 3000 左右也先不固化
+        assertTrue(storyRecapBatch(overflow, absorbedUpTo = 0, batchTokens = entryTokens * 20).isEmpty())
+        // 没有条数门槛：只有三条也能固化，只要 token 到了
+        val batch = storyRecapBatch(overflow, absorbedUpTo = 0, batchTokens = entryTokens * 3)
+        assertEquals(listOf("S-0001", "S-0002", "S-0003"), batch.map { it.id })
+        // 整条取：最后一条允许让总量略超，不切半条
+        val over = storyRecapBatch(overflow, absorbedUpTo = 0, batchTokens = entryTokens * 3 + 5)
+        assertEquals(4, over.size)
+        assertEquals("S-0004", over.last().id)
     }
 
     @Test
@@ -201,9 +198,40 @@ class StoryDigestTest {
         val files = listOf(digestOf("story-0002", base = 1, count = 40))
         val overflow = files.digestWindow(budgetTokens = entryTokens).overflow
 
-        val batch = storyRecapBatch(overflow, absorbedUpTo = 10, batchTokens = entryTokens * 5, minEntries = 20)
+        val batch = storyRecapBatch(overflow, absorbedUpTo = 10, batchTokens = entryTokens * 5)
         assertTrue(batch.all { it.order > 10 })
         assertEquals(11, batch.first().order)
+    }
+
+    @Test
+    fun `each digest id maps to its own passage of the diary`() {
+        val summary = "## 经过\n\n第一场：雨夜相遇。\n\n第二场：药铺争执。\n\n第三场：独自回家。\n\n## 此刻\n\n场景：深夜。"
+        val files = listOf(
+            file(
+                "/diary/story-0001.md",
+                "---\nname: story-0001\nstatus: digested\n---\n$summary",
+            ),
+            file(
+                "/digest/story-0001.md",
+                composeStoryDigest("story-0001", baseOrder = 1, digests = listOf("雨夜相遇", "药铺争执", "独自回家")),
+            ),
+        )
+
+        val passages = files.allStoryPassages()
+        assertEquals(listOf("S-0001", "S-0002", "S-0003"), passages.map { it.id })
+        assertEquals(listOf(0, 1, 2), passages.map { it.index })
+        assertEquals("第一场：雨夜相遇。", passages[0].text)
+        assertEquals("第二场：药铺争执。", passages[1].text)
+        assertEquals("药铺争执", passages[1].digest)
+        assertEquals("第三场：独自回家。", files.storyPassageOf("S-0003")?.text)
+
+        // 「此刻」不进段落；编号不存在、不是编号都返回 null
+        assertTrue(passages.none { it.text.contains("深夜") })
+        assertNull(files.storyPassageOf("S-0099"))
+        assertNull(files.storyPassageOf("/diary/story-0001.md"))
+        assertTrue(isStoryPassageId("S-0007"))
+        assertTrue(isStoryPassageId(" s-0007 "))
+        assertTrue(!isStoryPassageId("story-0007"))
     }
 
     @Test

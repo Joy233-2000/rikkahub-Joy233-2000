@@ -107,6 +107,7 @@ class MemoryConsolidator(
     private val conversationRepo: ConversationRepository,
     private val settingsStore: SettingsStore,
     private val recallVectorStore: RecallVectorStore,
+    private val storyVectorStore: StoryVectorStore,
 ) : MemoryConsolidationWorker {
 
     override suspend fun pendingOf(conversation: Conversation): PendingMemoryConversation? =
@@ -377,8 +378,6 @@ class MemoryConsolidator(
                 continue
             }
             val digests = mutableListOf<String>()
-            val profileLines = mutableListOf<String>()
-            val preferenceLines = mutableListOf<String>()
             var complete = true
             for (passage in passages) {
                 val raw = storyCall(
@@ -399,9 +398,6 @@ class MemoryConsolidator(
                     break
                 }
                 digests += digest
-                val appended = parseStoryAppendOutput(raw)
-                profileLines += appended.profile
-                preferenceLines += appended.preferences
             }
             if (!complete) continue
 
@@ -422,11 +418,6 @@ class MemoryConsolidator(
                     continue
                 }
             }
-            // 顺带补的两行：只追加、不改写。后台最容易出的错就是整篇重写
-            touched += applyStoryAppends(
-                memoryId,
-                StoryAppends(profile = profileLines, preferences = preferenceLines),
-            )
             files = memoryRepository.getFiles(memoryId)
         }
 
@@ -472,6 +463,12 @@ class MemoryConsolidator(
             files = memoryRepository.getFiles(memoryId)
         }
 
+        // 切片向量跟着新梗概走：补嵌新段落、裁掉旧段落；失败不影响整理结果
+        if (settings.vectorRecallEnabled && touched.isNotEmpty()) {
+            runCatching { storyVectorStore.syncAfterConsolidation(memoryId) }
+                .onFailure { Logging.log(TAG, "sync story vectors $memoryId: $it") }
+        }
+
         if (touched.isEmpty()) return null
         val remaining = files.associateBy { it.path }
         val normalized = touched.distinct()
@@ -486,26 +483,6 @@ class MemoryConsolidator(
             turns = 0,
             batches = pending.size,
         )
-    }
-
-    /** 把模型提出的行追加进 profile / preferences，返回真正改到的路径 */
-    private suspend fun applyStoryAppends(memoryId: String, appends: StoryAppends): List<String> {
-        if (appends.isEmpty) return emptyList()
-        val changed = mutableListOf<String>()
-
-        suspend fun append(path: String, lines: List<String>) {
-            if (lines.isEmpty()) return
-            val file = memoryRepository.getFile(memoryId, path)
-            val merged = mergeStoryLines(file?.content ?: "", lines) ?: return
-            when (val result = memoryRepository.writeFile(memoryId, path, merged, file?.version)) {
-                is MemoryWriteResult.Success -> changed += path
-                else -> Logging.log(TAG, "story: 追加 $path 失败：$result")
-            }
-        }
-
-        append(MemoryFile.PROFILE_PATH, appends.profile)
-        append(MemoryFile.PREFERENCES_PATH, appends.preferences)
-        return changed
     }
 
     /**

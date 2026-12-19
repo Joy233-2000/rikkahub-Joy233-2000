@@ -21,6 +21,7 @@ import me.rerere.rikkahub.data.ai.MemorySnapshot
 import me.rerere.rikkahub.data.ai.MemorySnapshotStore
 import me.rerere.rikkahub.data.ai.OnnxEmbedder
 import me.rerere.rikkahub.data.ai.RecallVectorStore
+import me.rerere.rikkahub.data.ai.ensureRoleplayUserFiles
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
@@ -105,6 +106,19 @@ class AssistantDetailVM(
             ) { id, _ -> id }.collect { id ->
                 _memorySnapshot.value = memorySnapshotStore.load(id)
             }
+        }
+    }
+
+    init {
+        // 剧情模式的 profile / preferences 是玩家手写的长期设定，后台和主对话模型都不再编辑：
+        // 打开助手页面（含刚打开剧情模式）时保证两个文件存在，缺的补成空白，已有的内容不动
+        viewModelScope.launch(Dispatchers.IO) {
+            assistant
+                .map { it.roleplayMode to memoryIdOf(it) }
+                .distinctUntilChanged()
+                .collect { (roleplay, memoryId) ->
+                    if (roleplay) ensureRoleplayUserFiles(memoryRepository, memoryId)
+                }
         }
     }
 
@@ -283,7 +297,11 @@ class AssistantDetailVM(
 
     fun deleteMemory(memory: MemoryFile) {
         viewModelScope.launch {
-            memoryRepository.deleteFile(memoryIdOf(assistant.value), memory.path)
+            val current = assistant.value
+            val memoryId = memoryIdOf(current)
+            memoryRepository.deleteFile(memoryId, memory.path)
+            // 剧情助手的两个设定文件是稳定入口：删掉后立刻补回空白，不让入口消失
+            if (current.roleplayMode) ensureRoleplayUserFiles(memoryRepository, memoryId)
         }
     }
 

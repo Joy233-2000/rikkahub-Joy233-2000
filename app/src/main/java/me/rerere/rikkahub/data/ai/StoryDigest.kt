@@ -19,11 +19,8 @@ import me.rerere.rikkahub.data.model.MemoryFile
 /** 梗概窗口的 token 预算：从新到旧往这个数里填 */
 internal const val DIGEST_WINDOW_TOKENS = 3000
 
-/** 溢出的梗概累计到这个数、且至少 [DIGEST_RECAP_MIN_ENTRIES] 条，就固化成一段前情提要 */
+/** 溢出的梗概累计到这个数左右，就固化成一段前情提要（按整条取，允许略超） */
 internal const val DIGEST_RECAP_BATCH_TOKENS = 3000
-
-/** 固化一批的下限：刚溢出几条就固化，前情提要会碎成一地 */
-internal const val DIGEST_RECAP_MIN_ENTRIES = 20
 
 /** 梗概长度的建议区间；只是给后台提示词的口径，硬上限在 StoryConsolidation */
 internal const val DIGEST_MIN_CHARS = 20
@@ -244,24 +241,83 @@ internal fun List<MemoryFile>.roleplayDigestWindow(
 /**
  * 攒够一批可以固化的溢出条目；还不到一批时返回空。
  *
- * 从最旧的开始取，够 [batchTokens] 就停（至少 [minEntries] 条），
- * 剩下的等下一次做梦接着固化。取的是「最旧的那一段连续条目」，前情提要才不会跳着写。
+ * 只看 token：从最旧的开始按顺序累加，到 [batchTokens] 左右就停。整条整条地取，
+ * 最后加上去的那条允许让总量略超，不把一条梗概切两半；剩下的等下一次做梦接着固化。
+ * 取的是「最旧的那一段连续条目」，前情提要才不会跳着写。
  */
 internal fun storyRecapBatch(
     overflow: List<StoryDigestEntry>,
     absorbedUpTo: Int,
     batchTokens: Int = DIGEST_RECAP_BATCH_TOKENS,
-    minEntries: Int = DIGEST_RECAP_MIN_ENTRIES,
 ): List<StoryDigestEntry> {
     val pending = overflow.filter { it.order > absorbedUpTo }.sortedBy { it.order }
-    if (pending.size < minEntries) return emptyList()
+    if (pending.isEmpty()) return emptyList()
     val batch = mutableListOf<StoryDigestEntry>()
     var used = 0
     for (entry in pending) {
         used += estimateTokens(entry.digest)
         batch += entry
-        if (used >= batchTokens && batch.size >= minEntries) return batch
+        if (used >= batchTokens) return batch
     }
     // 攒到末尾还没够一批：等后面的条目，先不固化
     return emptyList()
 }
+
+/**
+ * 一条梗概对应的原文段落：编号、块名、在「经过」里的段序和原文。
+ *
+ * 切片不另存：段落就是 `/diary/<块>.md` 的「经过」按空行切出来的第 [index] 段，
+ * 和 `/digest/<块>.md` 里的第 [index] 条梗概一一对应（写梗概时按同样的段序生成）。
+ * 前台按 `S-xxxx` 读段、做向量检索都从这里取，不再把整篇总结塞给模型。
+ */
+data class StoryPassage(
+    val id: String,
+    val block: String,
+    val index: Int,
+    /** 这条段落对应的梗概 */
+    val digest: String,
+    /** 那一段的原文 */
+    val text: String,
+)
+
+/** 所有块的全部原文段落，按编号从旧到新；编号对不上原文的条目跳过 */
+internal fun List<MemoryFile>.allStoryPassages(): List<StoryPassage> {
+    val blocks = mapNotNull { MemoryBlock.parse(it) }.associateBy { it.name }
+    return mapNotNull { it.toStoryDigest() }
+        .flatMap { digest ->
+            val passages = blocks[digest.block]?.summary?.let(::storyPassagesOf).orEmpty()
+            digest.entries.mapIndexedNotNull { index, entry ->
+                val text = passages.getOrNull(index)?.takeIf { it.isNotBlank() }
+                    ?: return@mapIndexedNotNull null
+                StoryPassage(id = entry.id, block = digest.block, index = index, digest = entry.digest, text = text)
+            }
+        }
+        .sortedBy { it.id.removePrefix("S-").toIntOrNull() ?: Int.MAX_VALUE }
+}
+
+private val STORY_PASSAGE_ID = Regex("""S-\d+""")
+
+/** 按 `S-xxxx` 找那一小段原文；编号不存在或对不上原文时返回 null */
+internal fun List<MemoryFile>.storyPassageOf(id: String): StoryPassage? {
+    val key = id.trim().uppercase()
+    if (!STORY_PASSAGE_ID.matches(key)) return null
+    for (file in this) {
+        val digest = file.toStoryDigest() ?: continue
+        val index = digest.entries.indexOfFirst { it.id == key }
+        if (index < 0) continue
+        val blockFile = find { it.path == MemoryFile.blockPathOf(digest.block) } ?: return null
+        val block = MemoryBlock.parse(blockFile) ?: return null
+        val text = storyPassagesOf(block.summary).getOrNull(index)?.takeIf { it.isNotBlank() } ?: return null
+        return StoryPassage(
+            id = key,
+            block = digest.block,
+            index = index,
+            digest = digest.entries[index].digest,
+            text = text,
+        )
+    }
+    return null
+}
+
+/** 这个输入是不是一个剧情原文段落编号（`S-xxxx`） */
+internal fun isStoryPassageId(raw: String): Boolean = STORY_PASSAGE_ID.matches(raw.trim().uppercase())
