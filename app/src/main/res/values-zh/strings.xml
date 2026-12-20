@@ -163,6 +163,9 @@
   <string name="assistant_page_use_assistant_avatar_desc">在聊天中使用助手头像和名字而不是模型头像和名字</string>
   <string name="assistant_page_roleplay_mode">剧情模式</string>
   <string name="assistant_page_roleplay_mode_desc">用剧情向的压缩与记忆整理规则，替代默认的工程向规则。适合角色扮演、故事推进类对话。</string>
+  <string name="assistant_page_roleplay_convert">转换为剧情助手</string>
+  <string name="assistant_page_roleplay_locked_desc">这个助手已转换为剧情助手，不能改回日常模式。需要日常助手请另建一个。</string>
+  <string name="assistant_page_roleplay_convert_confirm">转换后，这个助手会永久按剧情模式运行，不能再改回日常模式。全局记忆会被关闭，已有的记忆文件会原样交给剧情规则使用，旧的日常压缩块不会自动清理。\n\n需要日常助手的话请另建一个。</string>
   <string name="assistant_page_global_memory_roleplay_disabled">剧情助手使用独立记忆库，不与其他助手共享。</string>
   <string name="audio">音频</string>
   <string name="avatar_cancel">取消</string>
@@ -1625,6 +1628,8 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="assistant_page_memory_dream_orphans">读不到原对话，%1$d 个压缩块已被移除：%2$s</string>
   <string name="memory_file_page_title">标题</string>
   <string name="memory_file_page_edit_warning">尽量避免手动编辑记忆，推荐在聊天界面让 AI 替你记住或者更改记忆</string>
+  <string name="memory_file_page_story_diary_hint">可改字句；别增删空行分段，否则段落与 S 编号会错位；改完不会自动重写已整理的梗概。</string>
+  <string name="memory_file_page_story_digest_hint">可改梗概文字；别动 ## S-xxxx 标题，否则解析失败、不进上下文。</string>
   <string name="memory_file_page_block_marker_hint">行尾的 &lt;!-- b:… --&gt; 是内部索引，删掉不丢记忆，只是失去去重精度</string>
   <string name="setting_provider_page_context_length">上下文长度</string>
   <string name="setting_provider_page_context_length_custom">自定义</string>

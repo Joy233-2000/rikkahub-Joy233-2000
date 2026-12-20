@@ -31,6 +31,22 @@ class MemorySharingTest {
         assistants.first { it.name == name }
 
     @Test
+    fun `roleplay mode cannot be switched back to normal`() {
+        val converted = assistant("rp").copy(roleplayMode = true, useGlobalMemory = false)
+        val settings = Settings(assistants = listOf(converted))
+
+        val updated = settings.withSharedMemoryPolicy(converted.copy(roleplayMode = false))
+
+        assertTrue(updated.byName("rp").roleplayMode)
+
+        // 普通助手照旧
+        val daily = assistant("daily")
+        val other = Settings(assistants = listOf(daily))
+            .withSharedMemoryPolicy(daily.copy(roleplayMode = false))
+        assertFalse(other.byName("daily").roleplayMode)
+    }
+
+    @Test
     fun `turning auto dream off on one assistant turns it off for the whole library`() {
         val a = assistant("a", auto = true)
         val b = assistant("b", auto = true)

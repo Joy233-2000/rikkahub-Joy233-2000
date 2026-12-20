@@ -13,7 +13,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.StoryPassage
+import me.rerere.rikkahub.data.ai.allStoryPassages
 import me.rerere.rikkahub.data.ai.composeStoryDigest
+import me.rerere.rikkahub.data.ai.roleplayVisiblePassageIds
 import me.rerere.rikkahub.data.repository.FakeMemoryDAO
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import org.junit.Assert.assertEquals
@@ -168,17 +170,7 @@ class StorySearchTest {
     @Test
     fun `the tool returns ids and digests only, not the full passage text`() = runBlocking {
         val repository = MemoryRepository(FakeMemoryDAO())
-        repository.writeFile(
-            "assistant",
-            "/diary/story-0001.md",
-            "---\nname: story-0001\nstatus: digested\n---\n" +
-                "## 经过\n\n第一场：雨夜相遇。\n\n第二场：药铺争执。\n\n## 此刻\n\n场景：深夜。",
-        )
-        repository.writeFile(
-            "assistant",
-            "/digest/story-0001.md",
-            composeStoryDigest("story-0001", baseOrder = 1, digests = listOf("雨夜相遇", "药铺争执")),
-        )
+        seedSearchableStory(repository)
         val tool = buildStorySearchTool(repository, "assistant", vectorStore = null, vectorEnabled = false)
 
         val output = tool.execute(
@@ -190,6 +182,7 @@ class StorySearchTest {
         val text = (output.single() as UIMessagePart.Text).text
         val json = Json.parseToJsonElement(text).jsonObject
 
+        assertEquals(listOf("药铺"), json.getValue("queries").jsonArray.map { it.jsonPrimitive.content })
         val result = json.getValue("results").jsonArray.single().jsonObject
         assertEquals("S-0002", result.getValue("id").jsonPrimitive.content)
         assertEquals("story-0001", result.getValue("block").jsonPrimitive.content)
@@ -197,5 +190,124 @@ class StorySearchTest {
         assertEquals("药铺争执", result.getValue("digest").jsonPrimitive.content)
         // 只回编号和梗概，原文要按编号再读
         assertFalse(text.contains("第二场：药铺争执"))
+    }
+
+    @Test
+    fun `visible passages are the full blocks plus the digest window entries`() = runBlocking {
+        val repository = MemoryRepository(FakeMemoryDAO())
+        seedSearchableStory(repository)
+        val files = repository.getFiles("assistant")
+        val passages = files.allStoryPassages()
+
+        assertEquals(listOf("S-0001", "S-0002", "S-0003", "S-0004"), passages.map { it.id })
+        // S-0003 在梗概窗口里可见，S-0004 属于最新整篇注入的块；S-0001/S-0002 已溢出窗口
+        assertEquals(setOf("S-0003", "S-0004"), files.roleplayVisiblePassageIds(passages))
+    }
+
+    @Test
+    fun `the tool merges several queries and skips already visible passages`() = runBlocking {
+        val repository = MemoryRepository(FakeMemoryDAO())
+        seedSearchableStory(repository)
+        val tool = buildStorySearchTool(repository, "assistant", vectorStore = null, vectorEnabled = false)
+
+        val output = tool.execute(
+            buildJsonObject {
+                put("queries", buildJsonArray { add("药铺"); add("雨夜") })
+            }
+        )
+        val json = Json.parseToJsonElement((output.single() as UIMessagePart.Text).text).jsonObject
+
+        assertEquals(
+            listOf("药铺", "雨夜"),
+            json.getValue("queries").jsonArray.map { it.jsonPrimitive.content },
+        )
+        val results = json.getValue("results").jsonArray.map { it.jsonObject }
+        assertEquals(listOf("S-0002", "S-0001"), results.map { it.getValue("id").jsonPrimitive.content })
+        assertEquals(listOf("药铺争执", "雨夜相遇"), results.map { it.getValue("digest").jsonPrimitive.content })
+        // 每条结果都标明来自哪一块
+        assertTrue(results.all { it.getValue("block").jsonPrimitive.content == "story-0001" })
+        assertTrue(results.all { it.getValue("file").jsonPrimitive.content == "/diary/story-0001.md" })
+
+        // 只命中可见段落（梗概窗口里的 S-0003、整篇注入块里的 S-0004）时不重复返回，只给一句说明
+        val visibleOnly = tool.execute(
+            buildJsonObject {
+                put("queries", buildJsonArray { add("独自"); add("最新") })
+            }
+        )
+        val emptyJson = Json.parseToJsonElement((visibleOnly.single() as UIMessagePart.Text).text).jsonObject
+        assertTrue(emptyJson.getValue("results").jsonArray.isEmpty())
+        assertTrue(emptyJson.getValue("note").jsonPrimitive.content.contains("already in your context"))
+    }
+
+    @Test
+    fun `multi query ranking takes each passage's best score across queries`() {
+        val passages = listOf(
+            passage("S-0001", "雨夜相遇", "第一场：雨夜相遇。"),
+            passage("S-0002", "药铺争执", "第二场：药铺争执。"),
+            passage("S-0003", "独自回家", "第三场：他一个人走回家。"),
+        )
+
+        // 每条查询各有偏重，合并后每段取最高余弦
+        val hits = rankStoryPassagesForQueries(
+            passages = passages,
+            queries = listOf("alpha", "beta"),
+            cosinesByQuery = listOf(
+                doubleArrayOf(0.2, 0.9, 0.1),
+                doubleArrayOf(0.8, 0.1, 0.0),
+            ),
+            limit = 5,
+        )
+
+        assertEquals(listOf("S-0002", "S-0001", "S-0003"), hits.map { it.id })
+    }
+
+    @Test
+    fun `multi keyword queries combine hits from different angles`() {
+        val passages = listOf(
+            passage("S-0001", "雨夜相遇", "第一场：雨夜相遇。"),
+            passage("S-0002", "药铺争执", "第二场：药铺争执。"),
+            passage("S-0003", "独自回家", "第三场：他一个人走回家。"),
+        )
+
+        val hits = rankStoryPassagesForQueries(passages, listOf("药铺", "雨夜"), limit = 5)
+
+        assertEquals(listOf("S-0002", "S-0001"), hits.map { it.id })
+        assertTrue(rankStoryPassagesForQueries(passages, emptyList(), limit = 5).isEmpty())
+    }
+
+    /** 三块剧情：story-0002/0003 是最新整篇注入的两块；story-0001 的梗概窗口只装得下最新一条，
+     *  S-0001、S-0002 溢出窗口，才是还能被检索到的旧内容；S-0003 在窗口里、S-0004 在整篇块里。 */
+    private suspend fun seedSearchableStory(repository: MemoryRepository) {
+        val filler = "这是很久以前的一段很长的回忆描写用来把梗概窗口填满".repeat(220)
+        repository.writeFile(
+            "assistant",
+            "/diary/story-0001.md",
+            "---\nname: story-0001\nstatus: digested\n---\n## 经过\n\n" +
+                "第一场：雨夜相遇。\n\n第二场：药铺争执。\n\n第三场：独自远行。\n\n## 此刻\n\n场景：深夜。",
+        )
+        repository.writeFile(
+            "assistant",
+            "/digest/story-0001.md",
+            composeStoryDigest(
+                "story-0001",
+                baseOrder = 1,
+                digests = listOf("雨夜相遇", "药铺争执", "独自远行。$filler"),
+            ),
+        )
+        repository.writeFile(
+            "assistant",
+            "/diary/story-0002.md",
+            "---\nname: story-0002\nstatus: pending\n---\n## 经过\n\n后来的事。",
+        )
+        repository.writeFile(
+            "assistant",
+            "/diary/story-0003.md",
+            "---\nname: story-0003\nstatus: digested\n---\n## 经过\n\n最新的事。",
+        )
+        repository.writeFile(
+            "assistant",
+            "/digest/story-0003.md",
+            composeStoryDigest("story-0003", baseOrder = 4, digests = listOf("最新的事")),
+        )
     }
 }

@@ -54,6 +54,7 @@ import me.rerere.rikkahub.ui.components.ui.switchItem
 import me.rerere.rikkahub.ui.hooks.heroAnimation
 import me.rerere.rikkahub.ui.theme.CustomColors
 import me.rerere.rikkahub.utils.toFixed
+import me.rerere.ui.components.RikkaConfirmDialog
 import me.rerere.ui.components.Select
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -121,6 +122,7 @@ internal fun AssistantBasicContent(
         state = modelListState,
         onSelect = { onUpdate(assistant.copy(chatModelId = it.id)) },
     )
+    var confirmRoleplay by remember(assistant.id) { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -204,20 +206,26 @@ internal fun AssistantBasicContent(
                     },
                 )
             }
-            switchItem(
-                checked = assistant.roleplayMode,
-                onCheckedChange = {
-                    onUpdate(
-                        assistant.copy(
-                            roleplayMode = it,
-                            // 剧情记忆的保留策略按库跑，一个库里不能有两套口径；顺手把全局记忆关掉
-                            useGlobalMemory = if (it) false else assistant.useGlobalMemory,
+            // 剧情模式是一次性的助手性质：转换后固定为剧情助手，不再提供切回日常的入口
+            if (assistant.roleplayMode) {
+                item(
+                    headlineContent = { Text(stringResource(R.string.assistant_page_roleplay_mode)) },
+                    supportingContent = { Text(stringResource(R.string.assistant_page_roleplay_locked_desc)) },
+                )
+            } else {
+                item(
+                    onClick = { confirmRoleplay = true },
+                    headlineContent = { Text(stringResource(R.string.assistant_page_roleplay_mode)) },
+                    supportingContent = { Text(stringResource(R.string.assistant_page_roleplay_mode_desc)) },
+                    trailingContent = {
+                        Text(
+                            text = stringResource(R.string.assistant_page_roleplay_convert),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
                         )
-                    )
-                },
-                supportingContent = { Text(stringResource(R.string.assistant_page_roleplay_mode_desc)) },
-                headlineContent = { Text(stringResource(R.string.assistant_page_roleplay_mode)) },
-            )
+                    },
+                )
+            }
             switchItem(
                 checked = assistant.useAssistantAvatar,
                 onCheckedChange = {
@@ -524,4 +532,23 @@ internal fun AssistantBasicContent(
             }
         }
     }
+
+    RikkaConfirmDialog(
+        show = confirmRoleplay,
+        title = stringResource(R.string.assistant_page_roleplay_convert),
+        confirmText = stringResource(R.string.assistant_page_roleplay_convert),
+        dismissText = stringResource(R.string.cancel),
+        onConfirm = {
+            confirmRoleplay = false
+            onUpdate(
+                assistant.copy(
+                    roleplayMode = true,
+                    // 剧情记忆的保留策略按库跑，一个库里不能有两套口径；顺手把全局记忆关掉
+                    useGlobalMemory = false,
+                )
+            )
+        },
+        onDismiss = { confirmRoleplay = false },
+        text = { Text(stringResource(R.string.assistant_page_roleplay_convert_confirm)) },
+    )
 }

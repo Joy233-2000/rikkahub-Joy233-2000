@@ -17,6 +17,7 @@ import me.rerere.rikkahub.data.ai.StoryPassage
 import me.rerere.rikkahub.data.ai.StoryVectorStore
 import me.rerere.rikkahub.data.ai.allStoryPassages
 import me.rerere.rikkahub.data.ai.isStoryPassageId
+import me.rerere.rikkahub.data.ai.roleplayVisiblePassageIds
 import me.rerere.rikkahub.data.ai.storyPassageOf
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.repository.MemoryRepository
@@ -28,6 +29,7 @@ object StorySearchToolNames {
 
 private const val DEFAULT_LIMIT = 5
 private const val MAX_LIMIT = 10
+private const val MAX_QUERIES = 5
 private const val MAX_READ_IDS = 20
 private const val MAX_READ_BLOCKS = 4
 
@@ -162,11 +164,15 @@ private fun kotlinx.serialization.json.JsonObject.stringList(key: String): List<
     }
 
 /**
- * 剧情原文切片的只读搜索（仅剧情模式挂）：按关键词或一句话找回相关段落。
+ * 剧情原文切片的只读搜索（仅剧情模式挂）：按关键词或几句话找回相关段落。
  *
- * 只返回 `S-xxxx` 编号、所属块和梗概，不返回整段原文——模型选定编号后再用
- * `story_read` 按编号取那一段。和 conversation_search 分工：那边搜原始聊天记录，
- * 这边搜压缩总结的切片。没有向量索引时退回关键词匹配，不会阻塞对话。
+ * - 一次可以给多条不同角度的查询（`queries`，也兼容单条 `query`），每条各自打分，
+ *   同一段取最高分合并排序。
+ * - 已经放进当前上下文的段落（整篇注入的最新块、梗概窗口里列出的条目）直接跳过，
+ *   免得模型把眼前已有的内容再捞回来；结果缩到空时给一句说明，提示它看上下文。
+ * - 只返回 `S-xxxx` 编号、所属块、文件和梗概，不返回整段原文——模型选定编号后再用
+ *   `story_read` 按编号取那一段。和 conversation_search 分工：那边搜原始聊天记录，
+ *   这边搜压缩总结的切片。没有向量索引时退回关键词匹配，不会阻塞对话。
  */
 fun buildStorySearchTool(
     repository: MemoryRepository,
@@ -175,39 +181,57 @@ fun buildStorySearchTool(
     vectorEnabled: Boolean,
 ): Tool = Tool(
     name = StorySearchToolNames.SEARCH,
-    description = "Search the saved story passages (compressed diary) by keywords or a short description. " +
-        "Returns matching digest ids (S-xxxx) with one-line summaries; pass an id to story_read to read " +
-        "that passage's full text. Use this for plot details; raw chat history is conversation_search.",
+    description = "Search the saved story passages (compressed diary) outside what is already in your context. " +
+        "Pass one query, or several queries from different angles (a name, an event, a place, a line once said); " +
+        "results are merged and ranked by best match. Returns matching digest ids (S-xxxx) with block, file and " +
+        "one-line summary; pass an id to story_read to read that passage's full text. Passages already shown in " +
+        "recap, digest or latest summaries are skipped. Raw chat history is conversation_search.",
     parameters = {
         InputSchema.Obj(
             properties = buildJsonObject {
+                put("queries", buildJsonObject {
+                    put("type", "array")
+                    put("items", buildJsonObject { put("type", "string") })
+                    put(
+                        "description",
+                        "1-$MAX_QUERIES queries from different angles. Use several when unsure which words " +
+                            "the old text would use; results are merged by best score.",
+                    )
+                })
                 put("query", buildJsonObject {
                     put("type", "string")
-                    put("description", "Keywords or a short description, e.g. a character, event or what was said.")
+                    put("description", "Shorthand for a single query, e.g. a character, event or what was said.")
                 })
                 put("limit", buildJsonObject {
                     put("type", "integer")
                     put("description", "How many passages to return (1-$MAX_LIMIT, default $DEFAULT_LIMIT).")
                 })
             },
-            required = listOf("query"),
         )
     },
     execute = { args ->
-        val query = args.jsonObject["query"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-        if (query.isEmpty()) error("query is required")
+        val queries = (args.jsonObject.stringList("queries") + args.jsonObject.stringList("query"))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(MAX_QUERIES)
+        if (queries.isEmpty()) error("query or queries is required")
         val limit = (args.jsonObject["limit"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: DEFAULT_LIMIT)
             .coerceIn(1, MAX_LIMIT)
         val files = repository.getFiles(assistantId)
-        val passages = files.allStoryPassages()
-        val cosines = if (vectorEnabled && vectorStore != null && passages.isNotEmpty()) {
-            runCatching { vectorStore.cosines(assistantId, query, passages.map { it.text }) }.getOrNull()
+        val allPassages = files.allStoryPassages()
+        val visibleIds = files.roleplayVisiblePassageIds(allPassages)
+        val passages = allPassages.filterNot { it.id in visibleIds }
+        val cosinesByQuery = if (vectorEnabled && vectorStore != null && passages.isNotEmpty()) {
+            queries.map { query ->
+                runCatching { vectorStore.cosines(assistantId, query, passages.map { it.text }) }.getOrNull()
+            }
         } else {
-            null
+            emptyList()
         }
-        val hits = rankStoryPassages(passages, query, cosines, limit)
+        val hits = rankStoryPassagesForQueries(passages, queries, cosinesByQuery, limit)
         val json = buildJsonObject {
-            put("query", query)
+            put("queries", buildJsonArray { queries.forEach { add(it) } })
             put("results", buildJsonArray {
                 hits.forEach { passage ->
                     add(buildJsonObject {
@@ -218,49 +242,76 @@ fun buildStorySearchTool(
                     })
                 }
             })
+            if (hits.isEmpty() && visibleIds.isNotEmpty()) {
+                put(
+                    "note",
+                    "No matches outside what is already in your context; passages already shown in " +
+                        "recap, digest or latest summaries are skipped.",
+                )
+            }
         }.toString()
         listOf(UIMessagePart.Text(json))
     },
 )
 
-/** 一条搜索结果：段落本身和排序分 */
-internal data class StorySearchHit(val passage: StoryPassage, val score: Double)
-
-/**
- * 给段落排序取前 [limit] 条。
- *
- * 有可用的向量时以余弦为主、关键词命中做小幅加分；一条向量都没有（开关关着、
- * 索引还没建好、嵌入器未就绪）就纯靠关键词命中。关键词只用来找候选，
- * 不做停用词之类的重度处理——这里搜的是剧情，专名和原话往往就是靠子串命中。
- */
+/** 单条查询排序：等价于只有一条 query 的多查询版本 */
 internal fun rankStoryPassages(
     passages: List<StoryPassage>,
     query: String,
     cosines: DoubleArray? = null,
     limit: Int = DEFAULT_LIMIT,
+): List<StoryPassage> = rankStoryPassagesForQueries(passages, listOf(query), listOf(cosines), limit)
+
+/**
+ * 多条查询给段落排序取前 [limit] 条。
+ *
+ * 每条查询各自打分，同一段取所有查询里的最高分合并——几条不同角度的查询互为补充，
+ * 不会因为其中一条跑偏就把别的结果挤掉。
+ *
+ * 有可用的向量时以余弦为主、关键词命中做小幅加分；一条向量都没有（开关关着、
+ * 索引还没建好、嵌入器未就绪）就纯靠关键词命中。关键词只用来找候选，
+ * 不做停用词之类的重度处理——这里搜的是剧情，专名和原话往往就是靠子串命中。
+ */
+internal fun rankStoryPassagesForQueries(
+    passages: List<StoryPassage>,
+    queries: List<String>,
+    cosinesByQuery: List<DoubleArray?> = emptyList(),
+    limit: Int = DEFAULT_LIMIT,
 ): List<StoryPassage> {
-    if (passages.isEmpty() || query.isBlank() || limit <= 0) return emptyList()
-    val terms = queryTerms(query)
-    val hasVector = cosines != null && cosines.size == passages.size && cosines.any { !it.isNaN() }
-    val hits = passages.mapIndexedNotNull { index, passage ->
-        val lexical = lexicalScore(passage, terms)
-        val score = if (cosines != null && hasVector) {
-            val cos = cosines[index]
-            val semantic = if (cos.isNaN()) 0.0 else cos.coerceAtLeast(0.0)
-            semantic + lexical * 0.02
-        } else {
-            lexical
-        }
-        if (score > 0.0) StorySearchHit(passage, score) else null
+    if (passages.isEmpty() || queries.isEmpty() || limit <= 0) return emptyList()
+    val prepared = queries.mapIndexedNotNull { index, raw ->
+        val query = raw.trim()
+        if (query.isEmpty()) return@mapIndexedNotNull null
+        val cosines = cosinesByQuery.getOrNull(index)?.takeIf { it.size == passages.size }
+        val hasVector = cosines != null && cosines.any { !it.isNaN() }
+        QueryScore(queryTerms(query), if (hasVector) cosines else null)
     }
-    return hits
+    if (prepared.isEmpty()) return emptyList()
+    val anyVector = prepared.any { it.cosines != null }
+    val best = DoubleArray(passages.size)
+    for (scored in prepared) {
+        for (index in passages.indices) {
+            val lexical = lexicalScore(passages[index], scored.terms)
+            val cos = scored.cosines?.get(index)
+            val score = when {
+                cos != null && !cos.isNaN() -> cos.coerceAtLeast(0.0) + lexical * 0.02
+                anyVector -> lexical * 0.02
+                else -> lexical
+            }
+            if (score > best[index]) best[index] = score
+        }
+    }
+    return passages.indices
+        .filter { best[it] > 0.0 }
         .sortedWith(
-            compareByDescending<StorySearchHit> { it.score }
-                .thenByDescending { it.passage.id.removePrefix("S-").toIntOrNull() ?: 0 }
+            compareByDescending<Int> { best[it] }
+                .thenByDescending { passages[it].id.removePrefix("S-").toIntOrNull() ?: 0 }
         )
         .take(limit)
-        .map { it.passage }
+        .map { passages[it] }
 }
+
+private class QueryScore(val terms: List<String>, val cosines: DoubleArray?)
 
 /** 关键词打分：梗概里命中权重高一点（它是这件事的浓缩），原文里命中也算 */
 private fun lexicalScore(passage: StoryPassage, terms: List<String>): Double {

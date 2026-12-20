@@ -132,6 +132,13 @@ class MemoryConsolidator(
         )
     }
 
+    /** 剧情模式只写梗概和前情提要，不提供回滚；只要这个库里还有日常助手就照常留快照 */
+    override suspend fun supportsRollback(memoryId: String): Boolean = withContext(Dispatchers.IO) {
+        rollbackAllowedFor(
+            settingsStore.awaitLoaded().assistants.filter { it.enableMemory && it.memoryId == memoryId }
+        )
+    }
+
     override suspend fun memoryIdsWithUpdates(): List<String> = withContext(Dispatchers.IO) {
         val memoryIds = settingsStore.awaitLoaded().assistants
             .filter { it.enableMemory }

@@ -228,10 +228,10 @@ fun List<MemoryFile>.groupByDirectory(): List<Pair<String, List<MemoryFile>>> =
         // 钉选文件不管原来在哪个目录，都并到根目录那一组去：和 profile、preferences 摆在一起
         .groupBy { if (it.pinned) "/" else it.directory }
         .map { (directory, files) ->
-            // 日记倒序：越新的越靠上。日常块按「日期-时分秒」命名、剧情块按 story 编号命名，
-            // 两种名字各自倒排都是时间倒排；展开全部时，正在上下文里的那几块仍留在顶部。
-            // 比的是去掉 .md 的名字：带上后缀时「2026-11-03.md」会排在同一天的块前面
-            directory to if (directory == MemoryFile.DIARY_DIR) {
+            // 有时间顺序的目录统一倒序：越新的越靠上。日常块按「日期-时分秒」、剧情块按 story 编号，
+            // 梗概跟着对应的块同名同序；展开全部时，正在上下文里的那几块仍留在顶部。
+            // 比的是名字：带上 .md 后缀时「2026-11-03.md」会排在同一天的块前面
+            directory to if (directory == MemoryFile.DIARY_DIR || directory == "/digest") {
                 files.sortedByDescending { it.name }
             } else {
                 files

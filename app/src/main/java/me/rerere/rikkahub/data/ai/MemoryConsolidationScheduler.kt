@@ -106,6 +106,14 @@ interface MemoryConsolidationWorker {
      */
     suspend fun minBlocksToRun(memoryId: String): Int
 
+    /**
+     * 这个记忆库手动整理时要不要拍快照、留一个可撤销的入口。
+     *
+     * 剧情模式只写梗概和前情提要，不改玩家手写的两份设定，回滚也没有明确语义，
+     * 所以不拍快照、记忆页也不提供撤销入口。
+     */
+    suspend fun supportsRollback(memoryId: String): Boolean = true
+
     /** 可能有对话没整理完的记忆库。只按更新时间粗筛，不保证真有新的轮次 */
     suspend fun memoryIdsWithUpdates(): List<String>
 
@@ -301,8 +309,9 @@ class MemoryConsolidationScheduler(
 
         updateStatus(memoryId) { it.copy(running = true) }
         // 手动整理才拍快照：自动整理是常态、不该给用户一个随时可点的撤销；
-        // 而且手动整理才是「一次改动整个库」的那个场景
-        if (manual) snapshots?.capture(memoryId)
+        // 而且手动整理才是「一次改动整个库」的那个场景。剧情模式写梗概，不提供回滚
+        val recordRollback = manual && worker.supportsRollback(memoryId)
+        if (recordRollback) snapshots?.capture(memoryId)
         var run: MemoryConsolidationRun? = null
         val hold = keepAlive.acquire()
         try {
@@ -342,7 +351,7 @@ class MemoryConsolidationScheduler(
             // 先收尾快照再报「不跑了」：界面一看到 running=false 就会去读快照，
             // 顺序反了会读到还没写明细的那份，撤销入口一直显示「那次没跑完」。
             // 收尾本身失败（含被取消）只让快照停在「没跑完」，不能让 running 卡在 true
-            runCatching { if (manual) finishSnapshot(memoryId, run) }
+            runCatching { if (recordRollback) finishSnapshot(memoryId, run) }
             updateStatus(memoryId) { it.copy(running = false, lastRun = run ?: it.lastRun) }
         }
         run

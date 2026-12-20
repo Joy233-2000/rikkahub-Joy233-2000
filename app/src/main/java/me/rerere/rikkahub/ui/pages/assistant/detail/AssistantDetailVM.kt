@@ -101,10 +101,11 @@ class AssistantDetailVM(
         // 读的是私有目录里的一个小文件，代价可以忽略
         viewModelScope.launch(Dispatchers.IO) {
             combine(
-                assistant.map { memoryIdOf(it) }.distinctUntilChanged(),
+                assistant.map { memoryIdOf(it) to it.roleplayMode }.distinctUntilChanged(),
                 memoryConsolidation,
-            ) { id, _ -> id }.collect { id ->
-                _memorySnapshot.value = memorySnapshotStore.load(id)
+            ) { target, _ -> target }.collect { (id, roleplay) ->
+                // 剧情模式不提供撤销：写梗概没有「回到做梦前」这种明确语义
+                _memorySnapshot.value = if (roleplay) null else memorySnapshotStore.load(id)
             }
         }
     }
@@ -252,6 +253,8 @@ class AssistantDetailVM(
      * 召回库和压缩块不在快照里，撤不动它们，也不该撤。
      */
     fun rollbackMemory() {
+        // 剧情模式没有撤销入口，也拒绝任何残留入口或旧快照被写回
+        if (assistant.value.roleplayMode) return
         val id = memoryId
         _rollbackFailed.value = false
         viewModelScope.launch(Dispatchers.IO) {

@@ -167,6 +167,9 @@
   <string name="assistant_page_use_assistant_avatar_desc">استخدم صورة واسم المساعد بدلاً من صورة واسم النموذج في المحادثات</string>
   <string name="assistant_page_roleplay_mode">وضع لعب الأدوار</string>
   <string name="assistant_page_roleplay_mode_desc">استخدم قواعد ضغط وذاكرة موجّهة للقصة بدلًا من القواعد الافتراضية.</string>
+  <string name="assistant_page_roleplay_convert">التحويل إلى مساعد لعب الأدوار</string>
+  <string name="assistant_page_roleplay_locked_desc">تم تحويل هذا المساعد إلى مساعد لعب أدوار ولا يمكن إعادته إلى الوضع العادي. أنشئ مساعدًا منفصلًا إذا كنت بحاجة إليه.</string>
+  <string name="assistant_page_roleplay_convert_confirm">بعد التحويل، سيعمل هذا المساعد دائمًا في وضع لعب الأدوار ولا يمكن إعادته إلى الوضع العادي. سيتم إيقاف الذاكرة العامة، وستبقى ملفات الذاكرة الحالية كما هي وتُستخدم وفق قواعد القصة؛ لن تُنظف كتل الضغط اليومية القديمة تلقائيًا.\n\nإذا كنت تحتاج إلى مساعد عادي، فأنشئ مساعدًا آخر.</string>
   <string name="assistant_page_global_memory_roleplay_disabled">مساعدو لعب الأدوار يستخدمون مخزن ذاكرة مستقلًا لا يُشارك مع الآخرين.</string>
   <string name="assistant_page_workspace">مساحة العمل</string>
   <string name="assistant_page_workspace_desc">بعد الربط، يمكن للوكيل استخدام ملفات مساحة العمل هذه وقدرات البيئة المعزولة</string>
@@ -1582,6 +1585,8 @@
   <string name="assistant_page_memory_dream_orphans">تعذّرت قراءة المحادثة الأصلية، تمت إزالة %1$d من الكتل: %2$s</string>
   <string name="memory_file_page_title">العنوان</string>
   <string name="memory_file_page_edit_warning">حاول ألا تحرر الذكريات يدويًا. بدلًا من ذلك، اطلب من الذكاء الاصطناعي في الدردشة أن يتذكر الأشياء أو يغيّرها نيابةً عنك.</string>
+  <string name="memory_file_page_story_diary_hint">يمكنك تعديل الصياغة فقط. لا تضف أو تحذف أسطرًا فارغة بين الفقرات، وإلا اختل تطابق الفقرات مع أرقام S في الملخصات؛ ولن تُعاد صياغة ملخصات الكتل التي تمت معالجتها تلقائيًا بعد التعديل.</string>
+  <string name="memory_file_page_story_digest_hint">يمكنك تعديل نص الملخص فقط. لا تغيّر عناوين ## S-xxxx، وإلا تعذّر تحليل الإدخال ولن يدخل في السياق.</string>
   <string name="memory_file_page_block_marker_hint">&lt;!-- b:… --&gt; في نهاية السطر فهرس داخلي. حذفه لا يفقد الذكرى، لكنه يقلل دقة إزالة التكرار.</string>
   <string name="setting_provider_page_context_length">طول السياق</string>
   <string name="setting_provider_page_context_length_custom">مخصص</string>

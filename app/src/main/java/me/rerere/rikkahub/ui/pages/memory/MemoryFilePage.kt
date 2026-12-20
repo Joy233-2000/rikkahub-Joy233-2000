@@ -1,6 +1,7 @@
 package me.rerere.rikkahub.ui.pages.memory
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +93,7 @@ fun MemoryFilePage(memoryId: String, path: String?) {
 
     val isNew = path == null
     val file = (state as? MemoryFileState.Loaded)?.file
+    val fileHint = file?.let { memoryFileHintOf(it.path) }
     // 新文件没有内容可看，直接进编辑
     var editing by rememberSaveable { mutableStateOf(isNew) }
     var draftPath by rememberSaveable { mutableStateOf("") }
@@ -247,6 +249,7 @@ fun MemoryFilePage(memoryId: String, path: String?) {
                 onBodyChange = { draftBody = it },
                 contentValid = draftContentValid,
                 showBlockMarkerHint = base.path == RECALL_PATH,
+                hintRes = fileHint,
             )
 
             file != null -> MemoryFileDetail(
@@ -254,6 +257,7 @@ fun MemoryFilePage(memoryId: String, path: String?) {
                 file = file,
                 // recall 是追加写的，查看时倒过来，先看到今天
                 reverseEntries = file.path == RECALL_PATH,
+                hintRes = fileHint,
             )
 
             state is MemoryFileState.Missing -> Box(
@@ -293,6 +297,7 @@ private fun MemoryFileDetail(
     innerPadding: PaddingValues,
     file: MemoryFile,
     reverseEntries: Boolean = false,
+    @StringRes hintRes: Int? = null,
 ) {
     Column(
         modifier = Modifier
@@ -302,6 +307,14 @@ private fun MemoryFileDetail(
             .padding(horizontal = 16.dp)
             .padding(bottom = 16.dp),
     ) {
+        if (hintRes != null) {
+            Text(
+                text = stringResource(hintRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+        }
         CardGroup {
             item(
                 overlineContent = { Text(stringResource(R.string.memory_file_page_last_updated)) },
@@ -371,6 +384,7 @@ private fun MemoryFileEditor(
     onBodyChange: (String) -> Unit,
     contentValid: Boolean,
     showBlockMarkerHint: Boolean,
+    @StringRes hintRes: Int? = null,
 ) {
     Column(
         modifier = Modifier
@@ -396,6 +410,14 @@ private fun MemoryFileEditor(
             if (showBlockMarkerHint) {
                 Text(
                     text = stringResource(R.string.memory_file_page_block_marker_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // 剧情模式的原文和梗概不能随便改结构，改坏了编号会错位或者解析不出来
+            if (hintRes != null) {
+                Text(
+                    text = stringResource(hintRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -500,4 +522,12 @@ private fun MemoryFileEditor(
 private fun List<String>.withAlias(input: String): List<String> {
     val alias = input.trim()
     return if (alias.isEmpty() || alias in this) this else this + alias
+}
+
+/** 剧情模式的原文和梗概在文件页顶部的修改提示；其他文件没有 */
+@StringRes
+private fun memoryFileHintOf(path: String): Int? = when {
+    MemoryFile.diarySequenceOf(path) != null -> R.string.memory_file_page_story_diary_hint
+    path.startsWith("/digest/") -> R.string.memory_file_page_story_digest_hint
+    else -> null
 }

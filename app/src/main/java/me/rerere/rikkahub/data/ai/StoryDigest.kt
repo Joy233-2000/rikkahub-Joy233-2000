@@ -321,3 +321,16 @@ internal fun List<MemoryFile>.storyPassageOf(id: String): StoryPassage? {
 
 /** 这个输入是不是一个剧情原文段落编号（`S-xxxx`） */
 internal fun isStoryPassageId(raw: String): Boolean = STORY_PASSAGE_ID.matches(raw.trim().uppercase())
+
+/**
+ * 剧情模式当前已经放进上下文的段落编号：整篇注入的块（最新两块 + 待整理）里的全部段落，
+ * 加上梗概窗口里已经列出的条目。`story_search` 跳过这些，免得把模型眼前已有的内容再捞一遍。
+ */
+internal fun List<MemoryFile>.roleplayVisiblePassageIds(passages: List<StoryPassage>): Set<String> {
+    val fullBlocks = roleplayFullBlocks().map { it.name }.toSet()
+    val digestIds = digestWindow(excludeBlocks = fullBlocks).injected.map { it.id }.toSet()
+    return passages.asSequence()
+        .filter { it.block in fullBlocks || it.id in digestIds }
+        .map { it.id }
+        .toSet()
+}

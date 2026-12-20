@@ -106,18 +106,24 @@ internal fun Assistant.withProactivePolicy(policy: ProactivePolicy) = copy(
 internal fun Settings.withSharedMemoryPolicy(updated: Assistant): Settings {
     val old = assistants.firstOrNull { it.id == updated.id }
         ?: return copy(assistants = assistants.map { if (it.id == updated.id) updated else it })
-    val replaced = assistants.map { if (it.id == updated.id) updated else it }
-    val siblings = replaced.filter { it.id != updated.id && it.memoryId == updated.memoryId }
+    // 剧情模式是一次性的助手性质：转换之后，任何更新都不能把它改回日常模式
+    val locked = if (old.roleplayMode && !updated.roleplayMode) {
+        updated.copy(roleplayMode = true)
+    } else {
+        updated
+    }
+    val replaced = assistants.map { if (it.id == locked.id) locked else it }
+    val siblings = replaced.filter { it.id != locked.id && it.memoryId == locked.memoryId }
     if (siblings.isEmpty()) return copy(assistants = replaced)
 
-    val joined = updated.useGlobalMemory && updated.enableMemory &&
+    val joined = locked.useGlobalMemory && locked.enableMemory &&
         (!old.useGlobalMemory || !old.enableMemory)
     if (joined) {
         // 库里已经有人：新来的跟随现成策略；一个都没有（自己是第一个）就保留自己的值
         val source = siblings.firstOrNull { it.enableMemory } ?: siblings.first()
         return copy(
             assistants = replaced.map {
-                if (it.id == updated.id) {
+                if (it.id == locked.id) {
                     it.copy(
                         autoConsolidateMemory = source.autoConsolidateMemory,
                         consolidateWithPersona = source.consolidateWithPersona,
@@ -130,12 +136,12 @@ internal fun Settings.withSharedMemoryPolicy(updated: Assistant): Settings {
         )
     }
 
-    val autoChanged = old.autoConsolidateMemory != updated.autoConsolidateMemory
-    val personaChanged = old.consolidateWithPersona != updated.consolidateWithPersona
-    val scheduledChanged = old.enableScheduledMessage != updated.enableScheduledMessage
+    val autoChanged = old.autoConsolidateMemory != locked.autoConsolidateMemory
+    val personaChanged = old.consolidateWithPersona != locked.consolidateWithPersona
+    val scheduledChanged = old.enableScheduledMessage != locked.enableScheduledMessage
     // 主动消息一整组一起搬：开关、间隔、免打扰、用量、天气本来就得保持一致，
     // 逐项比对没有意义，改哪一项都是"这套设置变了"
-    val proactiveChanged = old.proactivePolicy() != updated.proactivePolicy()
+    val proactiveChanged = old.proactivePolicy() != locked.proactivePolicy()
     if (!autoChanged && !personaChanged && !scheduledChanged && !proactiveChanged) {
         return copy(assistants = replaced)
     }
@@ -143,27 +149,27 @@ internal fun Settings.withSharedMemoryPolicy(updated: Assistant): Settings {
     return copy(
         assistants = replaced.map { assistant ->
             when {
-                assistant.id == updated.id -> assistant
-                assistant.memoryId != updated.memoryId -> assistant
+                assistant.id == locked.id -> assistant
+                assistant.memoryId != locked.memoryId -> assistant
                 else -> {
                     val synced = assistant.copy(
                         autoConsolidateMemory = if (autoChanged) {
-                            updated.autoConsolidateMemory
+                            locked.autoConsolidateMemory
                         } else {
                             assistant.autoConsolidateMemory
                         },
                         consolidateWithPersona = if (personaChanged) {
-                            updated.consolidateWithPersona
+                            locked.consolidateWithPersona
                         } else {
                             assistant.consolidateWithPersona
                         },
                         enableScheduledMessage = if (scheduledChanged) {
-                            updated.enableScheduledMessage
+                            locked.enableScheduledMessage
                         } else {
                             assistant.enableScheduledMessage
                         },
                     )
-                    if (proactiveChanged) synced.withProactivePolicy(updated.proactivePolicy()) else synced
+                    if (proactiveChanged) synced.withProactivePolicy(locked.proactivePolicy()) else synced
                 }
             }
         }

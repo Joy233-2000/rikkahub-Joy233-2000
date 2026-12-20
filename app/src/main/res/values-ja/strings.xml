@@ -148,6 +148,9 @@
   <string name="assistant_page_use_assistant_avatar_desc">チャットでモデルアバターと名前ではなくアシスタントアバターと名前を使用</string>
   <string name="assistant_page_roleplay_mode">ロールプレイモード</string>
   <string name="assistant_page_roleplay_mode_desc">物語向けの圧縮と記憶整理ルールを使います。ロールプレイやストーリー進行の会話に向いています。</string>
+  <string name="assistant_page_roleplay_convert">ロールプレイアシスタントに変換</string>
+  <string name="assistant_page_roleplay_locked_desc">このアシスタントはロールプレイアシスタントに変換済みで、通常モードには戻せません。通常のアシスタントが必要な場合は別に作成してください。</string>
+  <string name="assistant_page_roleplay_convert_confirm">変換すると、このアシスタントは常にロールプレイモードで動作し、通常モードには戻せなくなります。グローバルメモリはオフになり、既存のメモリファイルはそのまま物語ルールで扱われます。古い日常用の圧縮ブロックは自動では整理されません。\n\n通常のアシスタントが必要な場合は、別に作成してください。</string>
   <string name="assistant_page_global_memory_roleplay_disabled">ロールプレイ用の記憶は独立していて、他のアシスタントとは共有しません。</string>
   <string name="audio">音声</string>
   <string name="avatar_cancel">キャンセル</string>
@@ -1584,6 +1587,8 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="assistant_page_memory_dream_orphans">元の会話を読み取れず、%1$d 個のブロックを削除しました：%2$s</string>
   <string name="memory_file_page_title">タイトル</string>
   <string name="memory_file_page_edit_warning">記憶はできるだけ手動で編集しないでください。代わりに、チャットでAIに覚えてもらうか、変更してもらうよう頼んでください。</string>
+  <string name="memory_file_page_story_diary_hint">文言の修正は可能です。空行の追加・削除はしないでください（段落と S 番号の対応がずれます）。整理済みのブロックを編集しても梗概は自動で書き直されません。</string>
+  <string name="memory_file_page_story_digest_hint">あらすじの文章は編集できます。## S-xxxx の見出しは変えないでください（解析できずコンテキストに入りません）。</string>
   <string name="memory_file_page_block_marker_hint">行末の &lt;!-- b:… --&gt; は内部インデックスです。削除しても記憶は失われませんが、重複排除の精度が下がります。</string>
   <string name="setting_provider_page_context_length">コンテキスト長</string>
   <string name="setting_provider_page_context_length_custom">カスタム</string>

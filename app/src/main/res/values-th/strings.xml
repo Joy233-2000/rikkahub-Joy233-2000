@@ -198,6 +198,9 @@
   <string name="assistant_page_use_assistant_avatar_desc">ใช้อวตารและชื่อผู้ช่วยแทนอวตารและชื่อโมเดลในการแชท</string>
   <string name="assistant_page_roleplay_mode">โหมดโรลเพลย์</string>
   <string name="assistant_page_roleplay_mode_desc">ใช้กฎการบีบอัดและความจำที่เน้นเรื่องเล่าแทนกฎมาตรฐาน</string>
+  <string name="assistant_page_roleplay_convert">แปลงเป็นผู้ช่วยโรลเพลย์</string>
+  <string name="assistant_page_roleplay_locked_desc">ผู้ช่วยนี้ถูกแปลงเป็นผู้ช่วยโรลเพลย์แล้วและไม่สามารถเปลี่ยนกลับเป็นโหมดปกติได้ หากต้องการผู้ช่วยโหมดปกติให้สร้างใหม่</string>
+  <string name="assistant_page_roleplay_convert_confirm">หลังการแปลง ผู้ช่วยนี้จะทำงานในโหมดโรลเพลย์ตลอดไปและไม่สามารถเปลี่ยนกลับเป็นโหมดปกติได้ หน่วยความจำส่วนกลางจะถูกปิด และไฟล์หน่วยความจำที่มีอยู่จะถูกใช้ตามกฎของโหมดเรื่องเล่าตามเดิม บล็อกบีบอัดรายวันเก่าจะไม่ถูกล้างโดยอัตโนมัติ\n\nหากต้องการผู้ช่วยโหมดปกติ ให้สร้างผู้ช่วยใหม่</string>
   <string name="assistant_page_global_memory_roleplay_disabled">ผู้ช่วยโหมดโรลเพลย์ใช้คลังความจำแยกของตัวเอง ไม่แชร์กับผู้อื่น</string>
   <string name="audio">เสียง</string>
   <string name="avatar_cancel">ยกเลิก</string>
@@ -1541,6 +1544,8 @@
   <string name="chat_message_tool_list_memory">แสดงรายการความจำ</string>
   <string name="memory_file_page_title">ชื่อเรื่อง</string>
   <string name="memory_file_page_edit_warning">พยายามอย่าแก้ไขความจำด้วยตัวเอง ให้ขอให้ AI ในแชทจดจำหรือเปลี่ยนแปลงสิ่งต่างๆ ให้คุณแทน</string>
+  <string name="memory_file_page_story_diary_hint">แก้ไขถ้อยคำได้ แต่ห้ามเพิ่มหรือลบช่องว่างระหว่างย่อหน้า เพราะลำดับย่อหน้าจะไม่ตรงกับหมายเลข S ของบทสรุป และบล็อกที่สรุปแล้วจะไม่ถูกสรุปใหม่ให้อัตโนมัติ</string>
+  <string name="memory_file_page_story_digest_hint">แก้ไขข้อความบทสรุปได้ อย่าแก้หัวข้อ ## S-xxxx เพราะจะทำให้แยกวิเคราะห์ไม่ได้และไม่เข้าสู่บริบท</string>
   <string name="setting_provider_page_context_length">ความยาวบริบท</string>
   <string name="media_creation_page_no_video_model">ยังไม่ได้ตั้งค่าโมเดลวิดีโอ</string>
   <string name="media_creation_page_select_model_first">เลือกโมเดลก่อน</string>

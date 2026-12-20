@@ -56,6 +56,17 @@ class CompressPromptRoleplayTest {
     }
 
     @Test
+    fun `roleplay compression only covers what happened since the last compression`() {
+        val prompt = buildCompressPrompt(additionalPrompt = "", locale = "中文", roleplay = true)
+        // 提示词上方还带着前情提要、梗概和最新总结，必须划清「这次只写新发生的」
+        assertTrue(prompt.contains("从上一次压缩之后到现在的剧情"))
+        assertTrue(prompt.contains("从它之后开始写"))
+        assertTrue(prompt.contains("不是这次要重写的内容"))
+        assertTrue(prompt.contains("不要把它们复述进「经过」"))
+        assertTrue(prompt.contains("不要复述上面旧总结里的人物状态"))
+    }
+
+    @Test
     fun `mid-turn compression points at the last scene beat`() {
         val prompt = buildCompressPrompt(additionalPrompt = "", locale = "中文", roleplay = true, midTurn = true)
         assertTrue(prompt.contains("「经过」的最后一段必须写清这场戏停在哪"))

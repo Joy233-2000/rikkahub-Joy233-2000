@@ -121,4 +121,13 @@ class StoryConsolidationTest {
         assertEquals(2, minBlocksFor(listOf(Assistant(roleplayMode = true), Assistant())))
         assertEquals(2, minBlocksFor(emptyList()))
     }
+
+    @Test
+    fun `roleplay stores do not get an undo snapshot`() {
+        assertFalse(rollbackAllowedFor(listOf(Assistant(roleplayMode = true))))
+        assertFalse(rollbackAllowedFor(emptyList()))
+        assertTrue(rollbackAllowedFor(listOf(Assistant())))
+        // 混合库仍按日常管线走，会改长期文件，保留回滚
+        assertTrue(rollbackAllowedFor(listOf(Assistant(roleplayMode = true), Assistant())))
+    }
 }

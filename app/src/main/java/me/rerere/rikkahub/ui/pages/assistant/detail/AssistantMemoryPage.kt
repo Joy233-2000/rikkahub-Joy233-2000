@@ -747,8 +747,8 @@ private fun MemoryConsolidationSection(
         memories.mapNotNull { MemoryBlock.parse(it) }.count { it.isPending }
     }
     var confirmRollback by remember { mutableStateOf(false) }
-    // 做梦正在跑的时候不给撤：撤到一半后台又写回来，白撤
-    val rollbackable = snapshot?.takeIf { it.isWorthOffering && !status.running }
+    // 做梦正在跑的时候不给撤：撤到一半后台又写回来，白撤。剧情模式写梗概，不提供回滚
+    val rollbackable = snapshot?.takeIf { it.isWorthOffering && !status.running && !roleplay }
 
     CardGroup {
         item(

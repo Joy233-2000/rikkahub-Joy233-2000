@@ -31,6 +31,15 @@ internal const val MIN_BLOCKS_TO_RUN = 2
 @Suppress("UNUSED_PARAMETER")
 internal fun minBlocksFor(assistants: List<Assistant>): Int = MIN_BLOCKS_TO_RUN
 
+/**
+ * 这个记忆库手动整理时要不要留撤销快照。
+ *
+ * 剧情模式只写梗概和前情提要，不改玩家手写的设定文件，回滚没有明确语义；库里若还有日常助手
+ * （走的是日常整理、会改长期文件），就照常保留回滚。
+ */
+internal fun rollbackAllowedFor(assistants: List<Assistant>): Boolean =
+    assistants.any { !it.roleplayMode }
+
 internal fun digestPathOf(block: String): String = "$DIGEST_DIR/$block.md"
 
 private val DIGEST_TAG = Regex("""<digest>\s*(.*?)\s*</digest>""", RegexOption.DOT_MATCHES_ALL)

@@ -163,6 +163,9 @@
   <string name="assistant_page_use_assistant_avatar_desc">Use assistant avatar and name instead of model avatar and name in chats</string>
   <string name="assistant_page_roleplay_mode">Roleplay mode</string>
   <string name="assistant_page_roleplay_mode_desc">Use story-oriented compression and memory rules instead of the default task-oriented ones. For roleplay and story-driven conversations.</string>
+  <string name="assistant_page_roleplay_convert">Convert to roleplay assistant</string>
+  <string name="assistant_page_roleplay_locked_desc">This assistant has been converted to a roleplay assistant and cannot be switched back to normal mode. Create a separate assistant if you need one.</string>
+  <string name="assistant_page_roleplay_convert_confirm">After converting, this assistant will always use roleplay mode and cannot be switched back to normal mode. Global memory will be turned off, and its existing memory files will be kept as-is for the story rules; old daily compression blocks are not cleaned up automatically.\n\nIf you need a normal assistant, create a separate one.</string>
   <string name="assistant_page_global_memory_roleplay_disabled">Roleplay assistants keep their own memory store, and it is not shared with anyone else.</string>
   <string name="audio">Audio</string>
   <string name="avatar_cancel">Cancel</string>
@@ -1632,6 +1635,8 @@
   <string name="chat_message_tool_list_memory">Listed memories</string>
   <string name="memory_file_page_title">Title</string>
   <string name="memory_file_page_edit_warning">Try not to edit memories by hand. Ask the AI in chat to remember or change things for you instead.</string>
+  <string name="memory_file_page_story_diary_hint">Edit the wording only. Do not add or remove blank lines between paragraphs: paragraph order maps to the digest S-ids and will misalign, and edited digested blocks are not re-summarized automatically.</string>
+  <string name="memory_file_page_story_digest_hint">Edit the digest text only. Keep the ## S-xxxx headings, or the entry will fail to parse and stay out of context.</string>
   <string name="memory_file_page_block_marker_hint">The &lt;!-- b:… --&gt; at the end of a line is an internal index. Removing it does not lose the memory, it only makes deduplication less precise.</string>
   <string name="setting_provider_page_context_length">Context Length</string>
   <string name="setting_provider_page_context_length_custom">Custom</string>

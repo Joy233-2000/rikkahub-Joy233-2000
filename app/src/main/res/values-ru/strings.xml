@@ -148,6 +148,9 @@
   <string name="assistant_page_use_assistant_avatar_desc">Использовать аватар и имя ассистента вместо аватара и имени модели в чатах</string>
   <string name="assistant_page_roleplay_mode">Режим ролевой игры</string>
   <string name="assistant_page_roleplay_mode_desc">Использовать правила сжатия и памяти, ориентированные на сюжет, вместо стандартных.</string>
+  <string name="assistant_page_roleplay_convert">Преобразовать в ассистента для ролевой игры</string>
+  <string name="assistant_page_roleplay_locked_desc">Этот ассистент преобразован в ассистента для ролевой игры и не может быть возвращён в обычный режим. Если нужен обычный ассистент, создайте отдельный.</string>
+  <string name="assistant_page_roleplay_convert_confirm">После преобразования этот ассистент всегда будет работать в режиме ролевой игры, и вернуть его в обычный режим будет нельзя. Глобальная память будет отключена, а существующие файлы памяти останутся как есть и будут обрабатываться по правилам сюжета; старые дневные блоки сжатия не очищаются автоматически.\n\nЕсли вам нужен обычный ассистент, создайте отдельный.</string>
   <string name="assistant_page_global_memory_roleplay_disabled">Ассистенты ролевой игры используют отдельное хранилище памяти.</string>
   <string name="audio">Аудио</string>
   <string name="avatar_cancel">Отмена</string>
@@ -1584,6 +1587,8 @@
   <string name="chat_message_tool_list_memory">Перечислил воспоминания</string>
   <string name="memory_file_page_title">Заголовок</string>
   <string name="memory_file_page_edit_warning">Постарайтесь не редактировать воспоминания вручную. Вместо этого попросите ИИ в чате запомнить или изменить что-то для вас.</string>
+  <string name="memory_file_page_story_diary_hint">Можно править формулировки. Не добавляйте и не удаляйте пустые строки между абзацами — иначе нарушится соответствие абзацев номерам S в выжимках; уже обработанные блоки не будут пересказаны заново автоматически.</string>
+  <string name="memory_file_page_story_digest_hint">Можно править текст выжимки. Не меняйте заголовки ## S-xxxx, иначе запись не разберётся и не попадёт в контекст.</string>
   <string name="memory_file_page_block_marker_hint">&lt;!-- b:… --&gt; в конце строки — это внутренний индекс. Если его удалить, воспоминание не пропадёт, но точность дедупликации снизится.</string>
   <string name="setting_provider_page_context_length">Длина контекста</string>
   <string name="setting_provider_page_context_length_custom">Пользовательский</string>

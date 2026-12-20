@@ -88,6 +88,27 @@ class MemoryFileDiaryTest {
     }
 
     @Test
+    fun `digest files are listed newest first like diaries`() {
+        val groups = listOf(
+            file("/diary/story-0001.md"),
+            file("/digest/story-0003.md"),
+            file("/digest/story-0001.md"),
+            file("/digest/story-0002.md"),
+        ).groupByDirectory()
+
+        // 梗概和日记方向一致：最新的在最上面，两栏对得上同一段时间
+        assertEquals("/diary", groups.first { it.first == "/diary" }.first)
+        assertEquals(
+            listOf(
+                "/digest/story-0003.md",
+                "/digest/story-0002.md",
+                "/digest/story-0001.md",
+            ),
+            groups.first { it.first == "/digest" }.second.map { it.path },
+        )
+    }
+
+    @Test
     fun `story blocks are listed newest first`() {
         val groups = listOf(
             file("/diary/story-0003.md"),
