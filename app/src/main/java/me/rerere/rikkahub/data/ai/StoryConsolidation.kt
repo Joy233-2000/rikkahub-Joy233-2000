@@ -105,7 +105,7 @@ internal suspend fun ensureRoleplayUserFiles(
     return created
 }
 
-/** 前情提要只要正文：模型偶尔会自带标题或「前情提要」字样，去掉，长度也压到上限内 */
+/** 前情提要只要正文：模型偶尔会自带标题或「前情提要」字样，去掉，长度也按 token 压到上限内 */
 internal fun cleanRecapText(raw: String): String = raw
     .lineSequence()
     .map { it.trim() }
@@ -113,7 +113,19 @@ internal fun cleanRecapText(raw: String): String = raw
     .dropWhile { it == "前情提要" || it.startsWith("# ") }
     .joinToString("\n")
     .trim()
-    .let { if (it.length > RECAP_MAX_CHARS) it.take(RECAP_MAX_CHARS) else it }
+    .let { capRecapTokens(it) }
+
+/** 按估算 token 截到上限内（与梗概窗口同一把尺）；超长时硬截，尽量别正好断在半个字符上 */
+private fun capRecapTokens(text: String, maxTokens: Int = RECAP_MAX_TOKENS): String {
+    if (estimateTokens(text) <= maxTokens) return text
+    var low = 0
+    var high = text.length
+    while (low < high) {
+        val mid = (low + high + 1) / 2
+        if (estimateTokens(text.substring(0, mid)) <= maxTokens) low = mid else high = mid - 1
+    }
+    return text.substring(0, low).trimEnd()
+}
 
 /** 固化时给模型看的输入：编号 + 梗概，按时间正序；不给真实日期，免得被写进前情提要 */
 internal fun buildRecapInput(batch: List<StoryDigestEntry>): String = buildString {

@@ -2,6 +2,7 @@ package me.rerere.rikkahub.data.ai
 
 import kotlinx.coroutines.runBlocking
 import me.rerere.rikkahub.data.ai.prompts.STORY_DIGEST_PROMPT
+import me.rerere.rikkahub.data.ai.prompts.STORY_RECAP_PROMPT
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.repository.FakeMemoryDAO
@@ -89,15 +90,25 @@ class StoryConsolidationTest {
     }
 
     @Test
-    fun `recap text loses its heading and gets capped`() {
+    fun `recap text loses its heading and gets capped by tokens`() {
         assertEquals(
             "澄把伞给了对方。\n两人约在药店门口碰面。",
             cleanRecapText("前情提要\n\n澄把伞给了对方。\n两人约在药店门口碰面。"),
         )
         assertEquals("正文", cleanRecapText("# 前情提要\n正文"))
 
-        val long = "字".repeat(RECAP_MAX_CHARS + 200)
-        assertEquals(RECAP_MAX_CHARS, cleanRecapText(long).length)
+        val long = "字".repeat(5000)
+        val cleaned = cleanRecapText(long)
+        assertEquals(RECAP_MAX_TOKENS, estimateTokens(cleaned))
+        assertTrue(estimateTokens(cleaned) <= 1000)
+        // 按同一把估算尺，1000 token 上限允许的汉字比之前的 1000 字多
+        assertTrue(cleaned.length > 1000)
+    }
+
+    @Test
+    fun `the recap prompt asks for tokens instead of characters`() {
+        assertTrue(STORY_RECAP_PROMPT.contains("1000 tokens 以内"))
+        assertFalse(STORY_RECAP_PROMPT.contains("1000 字以内"))
     }
 
     @Test

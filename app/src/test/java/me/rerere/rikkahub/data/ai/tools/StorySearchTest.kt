@@ -13,13 +13,17 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.StoryPassage
+import me.rerere.rikkahub.data.ai.StorySearchTrace
+import me.rerere.rikkahub.data.ai.StorySearchTraceRecorder
 import me.rerere.rikkahub.data.ai.allStoryPassages
 import me.rerere.rikkahub.data.ai.composeStoryDigest
+import me.rerere.rikkahub.data.ai.composeStoryRecap
 import me.rerere.rikkahub.data.ai.roleplayVisiblePassageIds
 import me.rerere.rikkahub.data.repository.FakeMemoryDAO
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -275,10 +279,80 @@ class StorySearchTest {
         assertTrue(rankStoryPassagesForQueries(passages, emptyList(), limit = 5).isEmpty())
     }
 
-    /** 三块剧情：story-0002/0003 是最新整篇注入的两块；story-0001 的梗概窗口只装得下最新一条，
-     *  S-0001、S-0002 溢出窗口，才是还能被检索到的旧内容；S-0003 在窗口里、S-0004 在整篇块里。 */
+    @Test
+    fun `the trace records queries, hit scores and why the rest were left out`() = runBlocking {
+        val repository = MemoryRepository(FakeMemoryDAO())
+        seedSearchableStory(repository)
+        val recorder = StorySearchTraceRecorder()
+        val tool = buildStorySearchTool(
+            repository,
+            "assistant",
+            vectorStore = null,
+            vectorEnabled = false,
+            traceRecorder = recorder,
+        )
+
+        tool.execute(
+            buildJsonObject {
+                put("queries", buildJsonArray { add("药铺"); add("雨夜") })
+                put("limit", JsonPrimitive(1))
+            }
+        )
+        // 再搜一次：同一轮里每次调用各记一条
+        tool.execute(buildJsonObject { put("query", JsonPrimitive("药铺")) })
+
+        val trace = recorder.snapshot()
+        assertEquals(2, trace.calls.size)
+        val call = trace.calls.first()
+        assertEquals(listOf("药铺", "雨夜"), call.queries)
+        // S-0001、S-0002 参与打分；S-0003 在梗概列表、S-0004 在整篇块，直接跳过
+        assertEquals(2, call.candidates)
+        assertEquals(2, call.skippedVisible)
+        assertFalse(call.vectorUsed)
+        assertEquals(1, call.limit)
+        val hit = call.hits.single()
+        assertEquals("S-0002", hit.id)
+        assertEquals("story-0001", hit.block)
+        assertEquals("药铺争执", hit.digest)
+        assertEquals(2.0, hit.score, 0.0001)
+        assertNull(hit.cosine)
+        assertEquals(2.0, hit.lexical, 0.0001)
+        // 药铺、雨夜各命中一段，取了 1 条，另一条有分但排在取数之外；没有 0 分的
+        assertEquals(1, call.belowLimit)
+        assertEquals(0, call.zeroScore)
+
+        // 明细挂到消息上时是 JSON，界面读回来要还是同一份
+        val decoded = StorySearchTrace.decode(trace.encode())!!
+        assertEquals(trace, decoded)
+        assertNull(StorySearchTrace.decode(null))
+        assertNull(StorySearchTrace.decode("not-json"))
+    }
+
+    @Test
+    fun `score breakdown keeps the cosine of the query that gave the best score`() {
+        val passages = listOf(
+            passage("S-0001", "雨夜相遇", "第一场：雨夜相遇。"),
+            passage("S-0002", "药铺争执", "第二场：药铺争执。"),
+        )
+        val ranking = scoreStoryPassagesForQueries(
+            passages = passages,
+            queries = listOf("alpha", "beta"),
+            cosinesByQuery = listOf(
+                doubleArrayOf(0.2, 0.9),
+                doubleArrayOf(0.8, 0.1),
+            ),
+        )
+
+        assertTrue(ranking.vectorUsed)
+        assertEquals(listOf("S-0002", "S-0001"), ranking.scored.map { it.passage.id })
+        assertEquals(0.9, ranking.scored[0].cosine!!, 0.0001)
+        assertEquals(0.8, ranking.scored[1].cosine!!, 0.0001)
+        assertEquals(0.0, ranking.scored[0].lexical, 0.0001)
+    }
+
+    /** 三块剧情：story-0002/0003 是最新整篇注入的两块；story-0001 的前两条梗概已被前情提要吸收，
+     *  S-0001、S-0002 不在眼前、仍能搜到；S-0003 还在梗概列表里，S-0004 属于整篇块。 */
     private suspend fun seedSearchableStory(repository: MemoryRepository) {
-        val filler = "这是很久以前的一段很长的回忆描写用来把梗概窗口填满".repeat(220)
         repository.writeFile(
             "assistant",
             "/diary/story-0001.md",
@@ -291,7 +365,18 @@ class StorySearchTest {
             composeStoryDigest(
                 "story-0001",
                 baseOrder = 1,
-                digests = listOf("雨夜相遇", "药铺争执", "独自远行。$filler"),
+                digests = listOf("雨夜相遇", "药铺争执", "独自远行"),
+            ),
+        )
+        repository.writeFile(
+            "assistant",
+            "/recap/0001.md",
+            composeStoryRecap(
+                seq = 1,
+                fromOrder = 1,
+                toOrder = 2,
+                count = 2,
+                text = "更早的旧事提要。",
             ),
         )
         repository.writeFile(

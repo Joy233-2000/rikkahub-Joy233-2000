@@ -834,6 +834,10 @@ class ChatService(
                                 val updated = event.message.copy(
                                     recallSnapshot = recallSnapshot,
                                     recallTrace = recallTrace,
+                                    // 检索明细在生成途中累积：每收到一次更新就取当前的快照，没有检索就是 null
+                                    storySearchTrace = turn.storySearchRecorder.snapshot()
+                                        .takeIf { !it.isEmpty }
+                                        ?.encode(),
                                 )
                                 session.update { it.upsertMessage(replyNodeId, updated) }
                                 session.replyMessageId.value = updated.id

@@ -2035,4 +2035,18 @@
   <string name="media_creation_page_add_reference_image">إضافة صورة مرجعية</string>
   <string name="setting_provider_page_remove_provider_override">إزالة تجاوز المزوّد</string>
   <string name="error_card_copy_message">نسخ رسالة الخطأ</string>
+  <string name="chat_message_story_search_entry">بحث %1$d</string>
+  <string name="chat_message_story_search_title">تفاصيل بحث القصة</string>
+  <string name="chat_message_story_search_hint">ما الذي بحث عنه بحث القصة في هذا الدور، وكم حصل كل مقطع، ولماذا استُبعد الباقي.</string>
+  <string name="chat_message_story_search_call">البحث %1$d</string>
+  <string name="chat_message_story_search_queries">الاستعلامات: %1$s</string>
+  <string name="chat_message_story_search_meta">تقييم %1$d مقاطع · أفضل %2$d · %3$s</string>
+  <string name="chat_message_story_search_meta_vector">باستخدام المتجهات</string>
+  <string name="chat_message_story_search_meta_keyword">بالكلمات المفتاحية فقط</string>
+  <string name="chat_message_story_search_score">المجموع %1$s</string>
+  <string name="chat_message_story_search_cosine">المتجه %1$s</string>
+  <string name="chat_message_story_search_lexical">الكلمات المفتاحية %1$s</string>
+  <string name="chat_message_story_search_none">—</string>
+  <string name="chat_message_story_search_no_hits">لم تُعثر على مقاطع خارج السياق</string>
+  <string name="chat_message_story_search_missed">مستبعد: %1$d بلا نقاط · %2$d فوق الحد · %3$d موجود في السياق</string>
 </resources>

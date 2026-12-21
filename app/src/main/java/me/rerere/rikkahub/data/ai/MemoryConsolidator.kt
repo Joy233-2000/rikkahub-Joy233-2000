@@ -205,7 +205,7 @@ class MemoryConsolidator(
         val files = memoryRepository.getFiles(memoryId)
         val blocks = files.mapNotNull { MemoryBlock.parse(it) }
 
-        // 剧情记忆走另一条管线：压缩块按场景段切 → 每段一条梗概 → 溢出固化成前情提要。
+        // 剧情记忆走另一条管线：压缩块按场景段切 → 每段一条梗概 → 未固化梗概超窗口预算时固化成前情提要。
         // 日常那套的产物是 recall 条目和 topics 文件，剧情模式下这两样都不注入，写了也用不上
         if (assistants.all { it.roleplayMode }) {
             return consolidateStory(memoryId, settings, assistants, files, blocks, fullReview, conversationIds)
@@ -341,7 +341,8 @@ class MemoryConsolidator(
     }
 
     /**
-     * 剧情模式的整理：压缩块的「经过」按场景段切开 → 每段写一条梗概 → 溢出条目固化成前情提要。
+     * 剧情模式的整理：压缩块的「经过」按场景段切开 → 每段写一条梗概 → 未固化梗概超窗口预算时
+     * 把最旧的一批固化成前情提要。
      *
      * 和日常整理最大的不同是**不回原文**：日常那套要按块的起止时间回对话里捞消息，
      * 一次压缩几十轮就得重读几十轮；这里只读那篇总结，成本差一个量级。
@@ -360,11 +361,8 @@ class MemoryConsolidator(
         conversationIds: Set<Uuid>,
     ): MemoryConsolidationRun? {
         val pending = blocks.pendingBlocks().selectForRun(conversationIds, MAX_STORY_BLOCKS_PER_RUN)
-        val recapReady = storyRecapBatch(
-            overflow = initialFiles.roleplayDigestWindow().overflow,
-            absorbedUpTo = initialFiles.absorbedDigestOrder(),
-        ).isNotEmpty()
-        // 没有新块、也没有攒够一批的溢出条目：什么都不做
+        val recapReady = initialFiles.storyRecapBatch().isNotEmpty()
+        // 没有新块、也没有要固化的梗概：什么都不做
         if (pending.isEmpty() && !recapReady) return null
 
         val modelAssistant = pending.firstOrNull()?.conversationId
@@ -428,10 +426,12 @@ class MemoryConsolidator(
             files = memoryRepository.getFiles(memoryId)
         }
 
-        // 溢出的条目攒够一批就固化成一段：写一次，之后不再改动
-        val window = files.roleplayDigestWindow()
-        val batch = storyRecapBatch(window.overflow, files.absorbedDigestOrder())
-        if (batch.isNotEmpty()) {
+        // 未固化梗概总量超过窗口预算时，把最旧的一批固化成一段前情提要；一批之后如果还超
+        // （比如这一轮新落了两大块梗概），就接着取下一批，直到窗口落回预算内。
+        // 模型回得太短或写盘失败就停在这里：这批不算被吸收，条目仍留在窗口里，下次整理再试。
+        while (true) {
+            val batch = files.storyRecapBatch()
+            if (batch.isEmpty()) break
             val seq = nextRecapSeq(files)
             val input = buildRecapInput(batch) +
                 if (files.allStoryRecaps().isNotEmpty()) "\n\n" + STORY_RECAP_CONTINUE_NOTE else ""
@@ -446,28 +446,34 @@ class MemoryConsolidator(
                     settings = settings,
                 )
             )
-            if (text.length >= STORY_RECAP_MIN_CHARS) {
-                val path = recapPathOf(seq)
-                when (
-                    val result = memoryRepository.writeFile(
-                        memoryId,
-                        path,
-                        composeStoryRecap(
-                            seq = seq,
-                            fromOrder = batch.first().order,
-                            toOrder = batch.last().order,
-                            count = batch.size,
-                            text = text,
-                        ),
-                    )
-                ) {
-                    is MemoryWriteResult.Success -> touched += path
-                    else -> Logging.log(TAG, "story: 写 $path 失败：$result")
-                }
-            } else {
+            if (text.length < STORY_RECAP_MIN_CHARS) {
                 Logging.log(TAG, "story: 前情提要只回了 ${text.length} 字，这批留着下次")
+                break
             }
-            files = memoryRepository.getFiles(memoryId)
+            val path = recapPathOf(seq)
+            when (
+                val result = memoryRepository.writeFile(
+                    memoryId,
+                    path,
+                    composeStoryRecap(
+                        seq = seq,
+                        fromOrder = batch.first().order,
+                        toOrder = batch.last().order,
+                        count = batch.size,
+                        text = text,
+                    ),
+                )
+            ) {
+                is MemoryWriteResult.Success -> {
+                    touched += path
+                    files = memoryRepository.getFiles(memoryId)
+                }
+
+                else -> {
+                    Logging.log(TAG, "story: 写 $path 失败：$result")
+                    break
+                }
+            }
         }
 
         // 切片向量跟着新梗概走：补嵌新段落、裁掉旧段落；失败不影响整理结果

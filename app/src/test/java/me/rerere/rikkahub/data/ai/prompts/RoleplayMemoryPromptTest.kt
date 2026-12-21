@@ -143,7 +143,7 @@ class RoleplayMemoryPromptTest {
                 profile(),
                 recap(),
                 block("story-0001", pending = false, body = "更早的正文。"),
-                digest("story-0001", 1, listOf("更早的梗概")),
+                digest("story-0001", 3, listOf("更早的梗概")),
                 block("story-0002", pending = false, body = "中间块的正文。"),
                 pendingBlock(),
             )
@@ -152,7 +152,7 @@ class RoleplayMemoryPromptTest {
         assertFalse(prompt.contains("12-08"))
         assertFalse(prompt.contains("date=\""))
         assertTrue(prompt.contains("· /diary/story-0001.md"))
-        assertTrue(prompt.contains("↳ S-0001"))
+        assertTrue(prompt.contains("↳ S-0003"))
     }
 
     @Test

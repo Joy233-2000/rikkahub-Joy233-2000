@@ -3,7 +3,8 @@ package me.rerere.rikkahub.data.ai
 import me.rerere.rikkahub.data.model.MemoryFile
 
 /**
- * 前情提要段：溢出的一批梗概条目合并写成的浓缩叙述，**一段只写一次，之后不再改动**。
+ * 前情提要段：未固化梗概总量超出窗口预算时，从最旧的开始取出一批合并写的浓缩叙述，
+ * **一段只写一次，之后不再改动**。
  *
  * 不做滚动重写是有意的：每次做梦都把旧提要重写一遍，跑上一年就是上百次重写，
  * 每写一次丢一点、错一点，最后提要和真实剧情对不上，而且没有任何原始材料能对照。
@@ -23,7 +24,7 @@ data class StoryRecap(
     val text: String,
 )
 
-internal const val RECAP_MAX_CHARS = 1000
+internal const val RECAP_MAX_TOKENS = 1000
 
 internal fun recapPathOf(seq: Int): String = "$RECAP_DIR/" + seq.toString().padStart(4, '0') + ".md"
 

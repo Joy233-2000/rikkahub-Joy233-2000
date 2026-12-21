@@ -68,6 +68,12 @@ data class UIMessage(
      * 和 [recallSnapshot] 一样只给界面看，不参与请求组装，也不在 [parts] 里。
      */
     val recallTrace: String? = null,
+    /**
+     * 这一轮剧情检索（story_search）的明细：搜了什么、每段得了多少分、其余为什么没入选。
+     *
+     * 和 [recallTrace] 一样只给界面看，不参与请求组装，也不在 [parts] 里。
+     */
+    val storySearchTrace: String? = null,
     // 请求期间生成的内部消息；该标记仅在内存中使用
     @Transient
     val isSynthetic: Boolean = false,

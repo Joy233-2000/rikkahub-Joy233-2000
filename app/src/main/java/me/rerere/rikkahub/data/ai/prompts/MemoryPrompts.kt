@@ -7,9 +7,8 @@ import me.rerere.rikkahub.data.ai.InjectedBlock
 import me.rerere.rikkahub.data.ai.RECALL_PATH
 import me.rerere.rikkahub.data.ai.allStoryRecaps
 import me.rerere.rikkahub.data.ai.blocksToInject
-import me.rerere.rikkahub.data.ai.digestWindow
-import me.rerere.rikkahub.data.ai.roleplayFullBlocks
 import me.rerere.rikkahub.data.ai.roleplayInjectedSummaries
+import me.rerere.rikkahub.data.ai.unabsorbedStoryDigests
 import me.rerere.rikkahub.data.ai.RecallEntry
 import java.time.Instant
 import java.time.LocalDate
@@ -515,15 +514,15 @@ internal fun buildRoleplayMemoryPrompt(files: List<MemoryFile>): String = buildS
         appendLine()
     }
 
-    // 最近两块整篇给，还没整理的块也整篇给（兜底）；这些块的梗概从窗口里排除，避免重复
-    val fullBlocks = files.roleplayFullBlocks()
-    val window = files.digestWindow(excludeBlocks = fullBlocks.map { it.name }.toSet())
-    if (window.injected.isNotEmpty()) {
+    // 未固化的梗概全部给（总量超过窗口预算时，整理会把最旧的一批转成前情提要）；
+    // 最新两块和待整理块已经整篇给过，它们的梗概不在列表里，避免重复
+    val digestEntries = files.unabsorbedStoryDigests()
+    if (digestEntries.isNotEmpty()) {
         appendLine()
         appendLine("<digest>")
         // 按块分组：同一篇总结切出的条目挨在一起，每组标一次原文所在的文件。
         // 模型要知道「这条梗概的原文在哪」才用得上行尾的编号——否则编号只是个死字符串
-        window.injected.groupBy { it.block }.forEach { (block, entries) ->
+        digestEntries.groupBy { it.block }.forEach { (block, entries) ->
             appendLine("· ${MemoryFile.blockPathOf(block)}")
             entries.forEach { entry ->
                 appendLine("  - ${entry.digest}  ↳ ${entry.id}")

@@ -1983,4 +1983,18 @@
   <string name="media_creation_page_add_reference_image">เพิ่มรูปภาพอ้างอิง</string>
   <string name="setting_provider_page_remove_provider_override">ลบการแทนที่ของผู้ให้บริการ</string>
   <string name="error_card_copy_message">คัดลอกข้อความข้อผิดพลาด</string>
+  <string name="chat_message_story_search_entry">ค้นหา %1$d</string>
+  <string name="chat_message_story_search_title">รายละเอียดการค้นหาเรื่องราว</string>
+  <string name="chat_message_story_search_hint">สิ่งที่การค้นหาเรื่องราวถามในรอบนี้ คะแนนของแต่ละย่อหน้า และเหตุผลที่ส่วนที่เหลือไม่ถูกเลือก</string>
+  <string name="chat_message_story_search_call">ค้นหาครั้งที่ %1$d</string>
+  <string name="chat_message_story_search_queries">คำค้น: %1$s</string>
+  <string name="chat_message_story_search_meta">ให้คะแนน %1$d ย่อหน้า · เลือก %2$d อันดับแรก · %3$s</string>
+  <string name="chat_message_story_search_meta_vector">ใช้เวกเตอร์</string>
+  <string name="chat_message_story_search_meta_keyword">เฉพาะคำสำคัญ</string>
+  <string name="chat_message_story_search_score">คะแนนรวม %1$s</string>
+  <string name="chat_message_story_search_cosine">เวกเตอร์ %1$s</string>
+  <string name="chat_message_story_search_lexical">คำสำคัญ %1$s</string>
+  <string name="chat_message_story_search_none">—</string>
+  <string name="chat_message_story_search_no_hits">ไม่พบย่อหน้านอกบริบท</string>
+  <string name="chat_message_story_search_missed">คัดออก: คะแนน 0 %1$d ย่อหน้า · เกินจำนวนที่เลือก %2$d ย่อหน้า · อยู่ในบริบทแล้ว %3$d ย่อหน้า</string>
 </resources>

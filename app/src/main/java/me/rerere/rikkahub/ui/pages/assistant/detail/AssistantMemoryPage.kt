@@ -846,7 +846,7 @@ private fun formatSnapshotTime(epochMillis: Long): String {
     return String.format(Locale.ROOT, "%02d-%02d %02d:%02d", time.monthValue, time.dayOfMonth, time.hour, time.minute)
 }
 
-/** 这次请求会注入哪几块压缩块：块数、覆盖的日期、估算的 token。用来核对注入窗口和召回是否对得上 */
+/** 这次请求会注入哪几块压缩块：块数、块名或日期、估算的 token。用来核对注入窗口和召回是否对得上 */
 @Composable
 private fun injectionSummary(memories: List<MemoryFile>, roleplay: Boolean): String {
     // 按实际注入规则算：剧情模式整篇给最新两块 + 待整理块（旧篇去「此刻」、不截断），
@@ -860,8 +860,7 @@ private fun injectionSummary(memories: List<MemoryFile>, roleplay: Boolean): Str
         }
     }
     if (injected.isEmpty()) return stringResource(R.string.assistant_page_memory_injection_empty)
-    val dates = injected.map { it.first.date }.distinct().sorted()
-        .joinToString("、") { "%02d-%02d".format(it.monthValue, it.dayOfMonth) }
+    val labels = injectionBlockLabels(injected.map { it.first }, roleplay)
     // 两类分开数：预算被待整理吃满时，「已整理 0 块」是唯一能解释「怎么突然只剩这么点」的线索
     val pending = injected.count { it.first.isPending }
     val digested = injected.size - pending
@@ -876,10 +875,22 @@ private fun injectionSummary(memories: List<MemoryFile>, roleplay: Boolean): Str
     return stringResource(
         R.string.assistant_page_memory_injection,
         counts,
-        dates,
+        labels,
         injected.sumOf { estimateTokens(it.second) },
     )
 }
+
+/**
+ * 注入卡片的第二段：日常助手按块覆盖的日期显示（12-19、12-20），
+ * 剧情助手的块本来就是按顺序编号、不带日期含义的，显示块名（story-0002、story-0003）。
+ */
+internal fun injectionBlockLabels(blocks: List<MemoryBlock>, roleplay: Boolean): String =
+    if (roleplay) {
+        blocks.map { it.name }.distinct().sorted().joinToString("、")
+    } else {
+        blocks.map { it.date }.distinct().sorted()
+            .joinToString("、") { "%02d-%02d".format(it.monthValue, it.dayOfMonth) }
+    }
 
 @Composable
 private fun memoryConsolidationSummary(status: MemoryConsolidationStatus, pendingBlocks: Int): String {

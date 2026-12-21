@@ -2037,4 +2037,18 @@ mDNS 주소: .local 호스트네임을 사용하며, IP를 몰라도 같은 네�
   <string name="media_creation_page_add_reference_image">참조 이미지 추가</string>
   <string name="setting_provider_page_remove_provider_override">제공자 재정의 제거</string>
   <string name="error_card_copy_message">오류 메시지 복사</string>
+  <string name="chat_message_story_search_entry">검색 %1$d</string>
+  <string name="chat_message_story_search_title">스토리 검색 상세</string>
+  <string name="chat_message_story_search_hint">이번 턴의 검색어, 각 단락 점수, 선택되지 않은 이유입니다.</string>
+  <string name="chat_message_story_search_call">검색 %1$d회</string>
+  <string name="chat_message_story_search_queries">쿼리: %1$s</string>
+  <string name="chat_message_story_search_meta">단락 %1$d개 채점 · 상위 %2$d개 · %3$s</string>
+  <string name="chat_message_story_search_meta_vector">벡터 사용</string>
+  <string name="chat_message_story_search_meta_keyword">키워드만</string>
+  <string name="chat_message_story_search_score">총점 %1$s</string>
+  <string name="chat_message_story_search_cosine">벡터 %1$s</string>
+  <string name="chat_message_story_search_lexical">키워드 %1$s</string>
+  <string name="chat_message_story_search_none">—</string>
+  <string name="chat_message_story_search_no_hits">컨텍스트 밖의 단락을 찾지 못했습니다</string>
+  <string name="chat_message_story_search_missed">미선택: 점수 0 %1$d개 · 개수 초과 %2$d개 · 컨텍스트에 있음 %3$d개</string>
 </resources>

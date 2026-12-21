@@ -49,38 +49,23 @@ class StoryDigestTest {
     }
 
     @Test
-    fun `the window fills from newest to oldest and never leaves a hole`() {
-        // 8 条各 20 token，预算 60：正好装下最新的 3 条
-        val files = listOf(digestOf("story-0002", base = 1, count = 8))
-        val window = files.digestWindow(budgetTokens = entryTokens * 3)
-
-        assertEquals(listOf("S-0006", "S-0007", "S-0008"), window.injected.map { it.id })
-        assertEquals(listOf("S-0001", "S-0002", "S-0003", "S-0004", "S-0005"), window.overflow.map { it.id })
-    }
-
-    @Test
-    fun `older blocks stay behind newer ones in the window`() {
-        val files = listOf(
-            digestOf("story-0002", base = 1, count = 2),
-            digestOf("story-0003", base = 3, count = 2),
+    fun `unabsorbed digests are all entries outside full blocks after the absorbed prefix`() {
+        fun diary(name: String, pending: Boolean = false) = file(
+            "/diary/$name.md",
+            "---\nname: $name\nstatus: ${if (pending) "pending" else "digested"}\n---\n$name 的总结",
         )
-        val window = files.digestWindow(budgetTokens = entryTokens * 4)
-
-        // 注入按时间正序：旧的块在前
-        assertEquals(listOf("S-0001", "S-0002", "S-0003", "S-0004"), window.injected.map { it.id })
-        assertTrue(window.overflow.isEmpty())
-    }
-
-    @Test
-    fun `entries from excluded blocks stay out of both injected and overflow`() {
         val files = listOf(
-            digestOf("story-0002", base = 1, count = 2),
-            digestOf("story-0003", base = 3, count = 2),
+            diary("story-0001"),
+            diary("story-0002"),
+            diary("story-0003"),
+            diary("story-0004", pending = true),
+            digestOf("story-0001", base = 1, count = 2), // S-0001 已被吸收，S-0002 仍在窗口
+            digestOf("story-0002", base = 3, count = 1), // S-0003 不在整篇块里，仍在窗口
+            digestOf("story-0003", base = 4, count = 1), // S-0004 属于最新整篇块，不列梗概
+            file(recapPathOf(1), composeStoryRecap(1, fromOrder = 1, toOrder = 1, count = 1, text = "最早一段。")),
         )
-        val window = files.digestWindow(excludeBlocks = setOf("story-0003"))
 
-        assertEquals(listOf("S-0001", "S-0002"), window.injected.map { it.id })
-        assertTrue(window.overflow.isEmpty())
+        assertEquals(listOf("S-0002", "S-0003"), files.unabsorbedStoryDigests().map { it.id })
     }
 
     @Test
@@ -106,9 +91,7 @@ class StoryDigestTest {
             digestOf("story-0004", base = 3, count = 1),
             digestOf("story-0002", base = 4, count = 1),
         )
-        val window = (files + digests).roleplayDigestWindow()
-        assertEquals(listOf("S-0004"), window.injected.map { it.id })
-        assertTrue(window.overflow.isEmpty())
+        assertEquals(listOf("S-0004"), (files + digests).unabsorbedStoryDigests().map { it.id })
     }
 
     @Test
@@ -178,29 +161,68 @@ class StoryDigestTest {
     }
 
     @Test
-    fun `a batch is sealed by tokens, not by entry count`() {
-        val overflow = listOf(digestOf("story-0002", base = 1, count = 10))
-            .digestWindow(budgetTokens = entryTokens).overflow
+    fun `a batch is sealed by tokens and only fires once the unabsorbed window is over budget`() {
+        assertEquals(5000, DIGEST_WINDOW_TOKENS)
+        assertEquals(2000, DIGEST_RECAP_BATCH_TOKENS)
+        val files = listOf(digestOf("story-0002", base = 1, count = 10))
 
-        // 词条再多，总量没到 3000 左右也先不固化
-        assertTrue(storyRecapBatch(overflow, absorbedUpTo = 0, batchTokens = entryTokens * 20).isEmpty())
-        // 没有条数门槛：只有三条也能固化，只要 token 到了
-        val batch = storyRecapBatch(overflow, absorbedUpTo = 0, batchTokens = entryTokens * 3)
-        assertEquals(listOf("S-0001", "S-0002", "S-0003"), batch.map { it.id })
-        // 整条取：最后一条允许让总量略超，不切半条
-        val over = storyRecapBatch(overflow, absorbedUpTo = 0, batchTokens = entryTokens * 3 + 5)
-        assertEquals(4, over.size)
-        assertEquals("S-0004", over.last().id)
+        // 总量没超过窗口预算，先不固化
+        assertTrue(files.storyRecapBatch(windowTokens = entryTokens * 20, batchTokens = entryTokens * 2).isEmpty())
+        // 超过窗口预算后，从最旧的开始整条取，攒到约一批的量
+        val batch = files.storyRecapBatch(windowTokens = entryTokens * 5, batchTokens = entryTokens * 2)
+        assertEquals(listOf("S-0001", "S-0002"), batch.map { it.id })
+        // 最后一条允许让总量略超，不切半条
+        val over = files.storyRecapBatch(windowTokens = entryTokens * 5, batchTokens = entryTokens * 2 + 5)
+        assertEquals(listOf("S-0001", "S-0002", "S-0003"), over.map { it.id })
     }
 
     @Test
-    fun `entries already merged into a recap are not merged again`() {
-        val files = listOf(digestOf("story-0002", base = 1, count = 40))
-        val overflow = files.digestWindow(budgetTokens = entryTokens).overflow
+    fun `full block and already absorbed digests do not count toward the window`() {
+        // 整篇注入的块：梗概再多也不进窗口、不触发固化
+        val full = listOf(
+            file("/diary/story-0002.md", "---\nname: story-0002\nstatus: pending\n---\n总结"),
+            digestOf("story-0002", base = 1, count = 10),
+        )
+        assertTrue(full.storyRecapBatch(windowTokens = entryTokens * 5, batchTokens = entryTokens * 2).isEmpty())
 
-        val batch = storyRecapBatch(overflow, absorbedUpTo = 10, batchTokens = entryTokens * 5)
-        assertTrue(batch.all { it.order > 10 })
-        assertEquals(11, batch.first().order)
+        // 已被前情提要吸收的条目不重复参与
+        val absorbed = listOf(
+            digestOf("story-0002", base = 1, count = 10),
+            file(recapPathOf(1), composeStoryRecap(1, fromOrder = 1, toOrder = 8, count = 8, text = "旧事提要。")),
+        )
+        // 只剩 S-0009、S-0010 两条，没超过窗口预算
+        assertTrue(absorbed.storyRecapBatch(windowTokens = entryTokens * 5, batchTokens = entryTokens * 2).isEmpty())
+
+        val partly = listOf(
+            digestOf("story-0002", base = 1, count = 10),
+            file(recapPathOf(1), composeStoryRecap(1, fromOrder = 1, toOrder = 3, count = 3, text = "旧事提要。")),
+        )
+        // 剩 7 条超过预算，从第一条未吸收的 S-0004 开始取
+        val batch = partly.storyRecapBatch(windowTokens = entryTokens * 5, batchTokens = entryTokens * 2)
+        assertEquals(listOf("S-0004", "S-0005"), batch.map { it.id })
+    }
+
+    @Test
+    fun `repeated oldest batches bring the window back into the 3000 to 5000 band`() {
+        val windowTokens = entryTokens * 5
+        val batchTokens = entryTokens * 2
+        var files = listOf(digestOf("story-0002", base = 1, count = 12))
+        var recaps = 0
+        while (true) {
+            val batch = files.storyRecapBatch(windowTokens = windowTokens, batchTokens = batchTokens)
+            if (batch.isEmpty()) break
+            recaps++
+            files = files + file(
+                recapPathOf(recaps),
+                composeStoryRecap(recaps, batch.first().order, batch.last().order, batch.size, "提要$recaps"),
+            )
+        }
+        // 12 条每次固化最旧 2 条：固化 4 次后剩 4 条，落在 3-5 条的预算区间里
+        assertEquals(4, recaps)
+        val remaining = files.unabsorbedStoryDigests()
+        assertEquals(listOf("S-0009", "S-0010", "S-0011", "S-0012"), remaining.map { it.id })
+        val total = remaining.sumOf { estimateTokens(it.digest) }
+        assertTrue(total in (windowTokens - batchTokens)..windowTokens)
     }
 
     @Test

@@ -2037,4 +2037,18 @@
   <string name="media_creation_page_add_reference_image">Добавить референсное изображение</string>
   <string name="setting_provider_page_remove_provider_override">Удалить переопределение провайдера</string>
   <string name="error_card_copy_message">Копировать сообщение об ошибке</string>
+  <string name="chat_message_story_search_entry">Поиск %1$d</string>
+  <string name="chat_message_story_search_title">Детали поиска по сюжету</string>
+  <string name="chat_message_story_search_hint">Что искал сюжетный поиск в этом ходу, сколько набрал каждый фрагмент и почему остальные не попали.</string>
+  <string name="chat_message_story_search_call">Поиск %1$d</string>
+  <string name="chat_message_story_search_queries">Запросы: %1$s</string>
+  <string name="chat_message_story_search_meta">Оценено фрагментов: %1$d · первые %2$d · %3$s</string>
+  <string name="chat_message_story_search_meta_vector">с вектором</string>
+  <string name="chat_message_story_search_meta_keyword">только ключевые слова</string>
+  <string name="chat_message_story_search_score">итог %1$s</string>
+  <string name="chat_message_story_search_cosine">вектор %1$s</string>
+  <string name="chat_message_story_search_lexical">ключевые слова %1$s</string>
+  <string name="chat_message_story_search_none">—</string>
+  <string name="chat_message_story_search_no_hits">Фрагментов за пределами контекста не найдено</string>
+  <string name="chat_message_story_search_missed">Отсеяно: без оценки %1$d · за лимитом %2$d · уже в контексте %3$d</string>
 </resources>

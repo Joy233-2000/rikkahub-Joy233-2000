@@ -8,19 +8,20 @@ import me.rerere.rikkahub.data.model.MemoryFile
  * 段落由压缩提示词负责分（一个场景一段、段间空行），程序只按空行切，不再让模型切切片。
  * 梗概文件里只存梗概，不存原文——原文还在 `/diary/<块名>.md` 里，需要时按编号对回去读。
  *
- * 梗概是剧情模式的长期记忆主体。它按「从新到旧」填进一个固定预算，填不下的溢出去固化
- * 成前情提要段（[StoryRecap]）。溢出的条目**不删**，只是不再注入——前情提要写错了还能
+ * 梗概是剧情模式的长期记忆主体。未固化的梗概全部注入；总量超过窗口预算时，整理会把最旧的一批
+ * 固化成前情提要段（[StoryRecap]），窗口回落到约 [DIGEST_WINDOW_TOKENS] - [DIGEST_RECAP_BATCH_TOKENS]
+ * 到 [DIGEST_WINDOW_TOKENS] 之间浮动。被吸收的条目**不删**，只是不再直接注入——前情提要写错了还能
  * 对照原始条目重写。
  *
  * 编号 `S-0007` 由程序在落盘时分配，全局递增。它有两个用处：注入时挂在梗概行尾，
  * 模型拿它去读那一小段原文；固化的批次也靠它划范围。
  */
 
-/** 梗概窗口的 token 预算：从新到旧往这个数里填 */
-internal const val DIGEST_WINDOW_TOKENS = 3000
+/** 梗概注入总量超过这个数，就要把最旧的约 [DIGEST_RECAP_BATCH_TOKENS] 固化成前情提要 */
+internal const val DIGEST_WINDOW_TOKENS = 5000
 
-/** 溢出的梗概累计到这个数左右，就固化成一段前情提要（按整条取，允许略超） */
-internal const val DIGEST_RECAP_BATCH_TOKENS = 3000
+/** 每次固化的梗概量（按整条取，允许略超）；固化完窗口大致落回 3000-5000 */
+internal const val DIGEST_RECAP_BATCH_TOKENS = 2000
 
 /** 梗概长度的建议区间；只是给后台提示词的口径，硬上限在 StoryConsolidation */
 internal const val DIGEST_MIN_CHARS = 20
@@ -194,73 +195,42 @@ internal fun List<MemoryFile>.roleplayInjectedSummaries(): List<Pair<MemoryBlock
 internal const val ROLEPLAY_FULL_BLOCKS = 2
 
 /**
- * 这次注入哪些梗概、哪些溢出了。
+ * 当前该列进 `<digest>` 的梗概：未被前情提要吸收、且不属于整篇注入块（最新两块 + 待整理）的全部条目，
+ * 按时间从旧到新。
  *
- * 从新到旧累加，装不下就停——不做「跳过这一条再塞下一条」，那会让时间线出现空洞。
- * [excludeBlocks] 的条目整块跳过：这些块已经整篇注入，它们的梗概再列一遍就是重复。
+ * 没有「溢出但没固化」的隐藏池：未固化的条目全都在这里；整理时一旦总量超过 [DIGEST_WINDOW_TOKENS]，
+ * 就立刻把最旧的一批写成前情提要。被吸收的条目由前情提要代表，不再列在这里。
  */
-data class DigestWindow(
-    /** 进上下文的条目，已按时间正序排好 */
-    val injected: List<StoryDigestEntry>,
-    /** 没进上下文的条目，按时间正序 */
-    val overflow: List<StoryDigestEntry>,
-) {
-    val isEmpty: Boolean get() = injected.isEmpty()
+internal fun List<MemoryFile>.unabsorbedStoryDigests(): List<StoryDigestEntry> {
+    val fullBlocks = roleplayFullBlocks().map { it.name }.toSet()
+    val absorbedUpTo = absorbedDigestOrder()
+    return allStoryDigests()
+        .filter { it.order > absorbedUpTo && it.block !in fullBlocks }
+        .sortedBy { it.order }
 }
-
-internal fun List<MemoryFile>.digestWindow(
-    budgetTokens: Int = DIGEST_WINDOW_TOKENS,
-    excludeBlocks: Set<String> = emptySet(),
-): DigestWindow {
-    val newestFirst = allStoryDigests().filter { it.block !in excludeBlocks }
-    val injectedNewestFirst = mutableListOf<StoryDigestEntry>()
-    var used = 0
-    var cut = newestFirst.size
-    for ((index, entry) in newestFirst.withIndex()) {
-        val cost = estimateTokens(entry.digest)
-        if (injectedNewestFirst.isNotEmpty() && used + cost > budgetTokens) {
-            cut = index
-            break
-        }
-        injectedNewestFirst += entry
-        used += cost
-    }
-    val injected = injectedNewestFirst.reversed()
-    val overflow = newestFirst.drop(cut).reversed()
-    return DigestWindow(injected = injected, overflow = overflow)
-}
-
-/** 剧情模式的梗概窗口：整篇注入的块（最新两块 + 待整理）从窗口里排除 */
-internal fun List<MemoryFile>.roleplayDigestWindow(
-    budgetTokens: Int = DIGEST_WINDOW_TOKENS,
-): DigestWindow = digestWindow(
-    budgetTokens = budgetTokens,
-    excludeBlocks = roleplayFullBlocks().map { it.name }.toSet(),
-)
 
 /**
- * 攒够一批可以固化的溢出条目；还不到一批时返回空。
+ * 下一次该固化的最旧一批梗概；未固化总量没超过窗口预算时返回空。
  *
- * 只看 token：从最旧的开始按顺序累加，到 [batchTokens] 左右就停。整条整条地取，
- * 最后加上去的那条允许让总量略超，不把一条梗概切两半；剩下的等下一次做梦接着固化。
- * 取的是「最旧的那一段连续条目」，前情提要才不会跳着写。
+ * 只看 token：从最旧的开始整条取，攒到约 [batchTokens] 就停（最后一条允许略超，不切半条），
+ * 取的是最旧的连续一段，前情提要才不会跳着写。固化失败时这批条目不算被吸收，仍留在窗口里下次再试；
+ * 一批固化完如果总量还超预算，整理会接着取下一批（见 MemoryConsolidator）。
  */
-internal fun storyRecapBatch(
-    overflow: List<StoryDigestEntry>,
-    absorbedUpTo: Int,
+internal fun List<MemoryFile>.storyRecapBatch(
+    windowTokens: Int = DIGEST_WINDOW_TOKENS,
     batchTokens: Int = DIGEST_RECAP_BATCH_TOKENS,
 ): List<StoryDigestEntry> {
-    val pending = overflow.filter { it.order > absorbedUpTo }.sortedBy { it.order }
-    if (pending.isEmpty()) return emptyList()
+    val pool = unabsorbedStoryDigests()
+    if (pool.isEmpty()) return emptyList()
+    if (pool.sumOf { estimateTokens(it.digest) } <= windowTokens) return emptyList()
     val batch = mutableListOf<StoryDigestEntry>()
     var used = 0
-    for (entry in pending) {
-        used += estimateTokens(entry.digest)
+    for (entry in pool) {
         batch += entry
-        if (used >= batchTokens) return batch
+        used += estimateTokens(entry.digest)
+        if (used >= batchTokens) break
     }
-    // 攒到末尾还没够一批：等后面的条目，先不固化
-    return emptyList()
+    return batch
 }
 
 /**
@@ -324,11 +294,12 @@ internal fun isStoryPassageId(raw: String): Boolean = STORY_PASSAGE_ID.matches(r
 
 /**
  * 剧情模式当前已经放进上下文的段落编号：整篇注入的块（最新两块 + 待整理）里的全部段落，
- * 加上梗概窗口里已经列出的条目。`story_search` 跳过这些，免得把模型眼前已有的内容再捞一遍。
+ * 加上当前梗概列表（未固化且非整篇块）里的条目。`story_search` 跳过这些，免得把模型眼前已有的内容再捞一遍。
+ * 已被前情提要吸收的条目不在上下文里，仍然可以搜到、按编号读原文。
  */
 internal fun List<MemoryFile>.roleplayVisiblePassageIds(passages: List<StoryPassage>): Set<String> {
     val fullBlocks = roleplayFullBlocks().map { it.name }.toSet()
-    val digestIds = digestWindow(excludeBlocks = fullBlocks).injected.map { it.id }.toSet()
+    val digestIds = unabsorbedStoryDigests().map { it.id }.toSet()
     return passages.asSequence()
         .filter { it.block in fullBlocks || it.id in digestIds }
         .map { it.id }

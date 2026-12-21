@@ -14,6 +14,9 @@ import me.rerere.ai.core.Tool
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.MemoryBlock
 import me.rerere.rikkahub.data.ai.StoryPassage
+import me.rerere.rikkahub.data.ai.StorySearchCallTrace
+import me.rerere.rikkahub.data.ai.StorySearchHitTrace
+import me.rerere.rikkahub.data.ai.StorySearchTraceRecorder
 import me.rerere.rikkahub.data.ai.StoryVectorStore
 import me.rerere.rikkahub.data.ai.allStoryPassages
 import me.rerere.rikkahub.data.ai.isStoryPassageId
@@ -44,8 +47,10 @@ fun buildRoleplayMemoryTools(
     assistantId: String,
     vectorStore: StoryVectorStore?,
     vectorEnabled: Boolean,
+    /** 检索明细收集器；不传就不记，工具行为不变 */
+    traceRecorder: StorySearchTraceRecorder? = null,
 ): List<Tool> = listOf(
-    buildStorySearchTool(repository, assistantId, vectorStore, vectorEnabled),
+    buildStorySearchTool(repository, assistantId, vectorStore, vectorEnabled, traceRecorder),
     buildStoryReadTool(repository, assistantId),
 )
 
@@ -179,6 +184,8 @@ fun buildStorySearchTool(
     assistantId: String,
     vectorStore: StoryVectorStore?,
     vectorEnabled: Boolean,
+    /** 检索明细收集器；不传就不记，工具行为不变 */
+    traceRecorder: StorySearchTraceRecorder? = null,
 ): Tool = Tool(
     name = StorySearchToolNames.SEARCH,
     description = "Search the saved story passages (compressed diary) outside what is already in your context. " +
@@ -229,11 +236,38 @@ fun buildStorySearchTool(
         } else {
             emptyList()
         }
-        val hits = rankStoryPassagesForQueries(passages, queries, cosinesByQuery, limit)
+        val ranking = if (passages.isEmpty()) {
+            StorySearchRanking(emptyList(), vectorUsed = false)
+        } else {
+            scoreStoryPassagesForQueries(passages, queries, cosinesByQuery)
+        }
+        val hits = ranking.scored.take(limit)
+        traceRecorder?.record(
+            StorySearchCallTrace(
+                queries = queries,
+                candidates = passages.size,
+                skippedVisible = visibleIds.size,
+                vectorUsed = ranking.vectorUsed,
+                limit = limit,
+                hits = hits.map { scored ->
+                    StorySearchHitTrace(
+                        id = scored.passage.id,
+                        block = scored.passage.block,
+                        digest = scored.passage.digest,
+                        score = scored.score,
+                        cosine = scored.cosine,
+                        lexical = scored.lexical,
+                    )
+                },
+                belowLimit = (ranking.scored.size - hits.size).coerceAtLeast(0),
+                zeroScore = (passages.size - ranking.scored.size).coerceAtLeast(0),
+            )
+        )
         val json = buildJsonObject {
             put("queries", buildJsonArray { queries.forEach { add(it) } })
             put("results", buildJsonArray {
-                hits.forEach { passage ->
+                hits.forEach { scored ->
+                    val passage = scored.passage
                     add(buildJsonObject {
                         put("id", passage.id)
                         put("block", passage.block)
@@ -278,7 +312,38 @@ internal fun rankStoryPassagesForQueries(
     cosinesByQuery: List<DoubleArray?> = emptyList(),
     limit: Int = DEFAULT_LIMIT,
 ): List<StoryPassage> {
-    if (passages.isEmpty() || queries.isEmpty() || limit <= 0) return emptyList()
+    if (limit <= 0) return emptyList()
+    return scoreStoryPassagesForQueries(passages, queries, cosinesByQuery).scored
+        .take(limit)
+        .map { it.passage }
+}
+
+/** 一段的排序结果：总分以及向量/关键词各自的贡献，排序和检索明细共用 */
+internal data class StoryScoredPassage(
+    val passage: StoryPassage,
+    val score: Double,
+    val cosine: Double?,
+    val lexical: Double,
+)
+
+/** 一次检索的完整打分：所有有分的段落（已排序、未截断）以及是否真的用上了向量分 */
+internal data class StorySearchRanking(
+    val scored: List<StoryScoredPassage>,
+    val vectorUsed: Boolean,
+)
+
+/**
+ * 被 [rankStoryPassagesForQueries] 和检索明细共用的打分核心。
+ *
+ * 一条段落同时被几条查询打分时，取最高的那一份，连同它的向量分/关键词分一起留下——
+ * 明细里展示的分数必须和排序用的分数是同一个来源，不然就对不上。
+ */
+internal fun scoreStoryPassagesForQueries(
+    passages: List<StoryPassage>,
+    queries: List<String>,
+    cosinesByQuery: List<DoubleArray?> = emptyList(),
+): StorySearchRanking {
+    if (passages.isEmpty() || queries.isEmpty()) return StorySearchRanking(emptyList(), vectorUsed = false)
     val prepared = queries.mapIndexedNotNull { index, raw ->
         val query = raw.trim()
         if (query.isEmpty()) return@mapIndexedNotNull null
@@ -286,29 +351,45 @@ internal fun rankStoryPassagesForQueries(
         val hasVector = cosines != null && cosines.any { !it.isNaN() }
         QueryScore(queryTerms(query), if (hasVector) cosines else null)
     }
-    if (prepared.isEmpty()) return emptyList()
+    if (prepared.isEmpty()) return StorySearchRanking(emptyList(), vectorUsed = false)
     val anyVector = prepared.any { it.cosines != null }
     val best = DoubleArray(passages.size)
+    val bestCosine = DoubleArray(passages.size) { Double.NaN }
+    val bestLexical = DoubleArray(passages.size)
+    var vectorUsed = false
     for (scored in prepared) {
         for (index in passages.indices) {
             val lexical = lexicalScore(passages[index], scored.terms)
             val cos = scored.cosines?.get(index)
+            val hasCos = cos != null && !cos.isNaN()
+            if (hasCos) vectorUsed = true
             val score = when {
-                cos != null && !cos.isNaN() -> cos.coerceAtLeast(0.0) + lexical * 0.02
+                hasCos -> cos!!.coerceAtLeast(0.0) + lexical * 0.02
                 anyVector -> lexical * 0.02
                 else -> lexical
             }
-            if (score > best[index]) best[index] = score
+            if (score > best[index]) {
+                best[index] = score
+                bestCosine[index] = if (hasCos) cos!! else Double.NaN
+                bestLexical[index] = lexical
+            }
         }
     }
-    return passages.indices
+    val scored = passages.indices
         .filter { best[it] > 0.0 }
         .sortedWith(
             compareByDescending<Int> { best[it] }
                 .thenByDescending { passages[it].id.removePrefix("S-").toIntOrNull() ?: 0 }
         )
-        .take(limit)
-        .map { passages[it] }
+        .map { index ->
+            StoryScoredPassage(
+                passage = passages[index],
+                score = best[index],
+                cosine = bestCosine[index].takeIf { !it.isNaN() },
+                lexical = bestLexical[index],
+            )
+        }
+    return StorySearchRanking(scored, vectorUsed)
 }
 
 private class QueryScore(val terms: List<String>, val cosines: DoubleArray?)

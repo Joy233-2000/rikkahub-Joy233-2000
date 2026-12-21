@@ -26,6 +26,7 @@ import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.limitContext
 import me.rerere.rikkahub.R
+import me.rerere.rikkahub.data.ai.StorySearchTraceRecorder
 import me.rerere.rikkahub.data.ai.prompts.buildMemoryPrompt
 import me.rerere.rikkahub.data.ai.prompts.buildRoleplayMemoryPrompt
 import me.rerere.rikkahub.data.ai.prompts.buildProactiveMemoryPrompt
@@ -86,6 +87,8 @@ class ChatTurnContext(
     // 这轮召回的打分明细：只给界面看，不参与请求组装
     val recallTrace: RecallTrace? = null,
     val tools: List<Tool>,
+    // 剧情模式这轮 story_search 的明细收集器：工具每次检索往里追一条，生成完挂到消息上
+    val storySearchRecorder: StorySearchTraceRecorder = StorySearchTraceRecorder(),
 )
 
 /** 把会话变成发给模型的请求：系统提示词、上下文裁剪、输入输出转换都在这里 */
@@ -148,6 +151,7 @@ class ChatRequestFactory(
         } else {
             RecallResult(emptyList())
         }
+        val storySearchRecorder = StorySearchTraceRecorder()
         return ChatTurnContext(
             settings = settings,
             assistant = assistant,
@@ -165,7 +169,9 @@ class ChatRequestFactory(
                 model = model,
                 conversationId = conversation.id,
                 workspaceCwd = conversation.workspaceCwd,
+                storySearchRecorder = storySearchRecorder,
             ),
+            storySearchRecorder = storySearchRecorder,
         )
     }
 

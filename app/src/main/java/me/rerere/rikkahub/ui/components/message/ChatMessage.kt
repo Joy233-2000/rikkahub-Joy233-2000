@@ -258,6 +258,7 @@ fun ChatMessage(
                     assistant = assistant,
                     onEntryForgotten = onRecallEntryForgotten,
                 )
+                ChatMessageStorySearchLine(message = message)
                 ChatMessageNerdLine(message = message)
             }
         }

@@ -8,6 +8,7 @@ import me.rerere.ai.provider.BuiltInTools
 import me.rerere.ai.provider.Model
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.rikkahub.data.ai.RecallVectorStore
+import me.rerere.rikkahub.data.ai.StorySearchTraceRecorder
 import me.rerere.rikkahub.data.ai.StoryVectorStore
 import me.rerere.rikkahub.data.ai.ScheduledMessageScheduler
 import me.rerere.rikkahub.data.ai.ScheduledMessageStore
@@ -61,6 +62,8 @@ class ChatToolFactory(
         model: Model,
         conversationId: Uuid,
         workspaceCwd: String? = null,
+        /** 本轮剧情检索明细的收集器；不传就不记 */
+        storySearchRecorder: StorySearchTraceRecorder? = null,
     ): List<Tool> {
         val workspaceTools =
             createWorkspaceToolsIfReady(assistant.workspaceId?.toString(), workspaceCwd, conversationId)
@@ -88,6 +91,7 @@ class ChatToolFactory(
                             assistantId = assistant.memoryId,
                             vectorStore = storyVectorStore,
                             vectorEnabled = settings.vectorRecallEnabled,
+                            traceRecorder = storySearchRecorder,
                         )
                     )
                 } else {

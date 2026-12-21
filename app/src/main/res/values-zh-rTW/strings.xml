@@ -2062,4 +2062,18 @@
   <string name="media_creation_page_add_reference_image">新增參考圖片</string>
   <string name="setting_provider_page_remove_provider_override">移除提供商覆寫</string>
   <string name="error_card_copy_message">複製錯誤訊息</string>
+  <string name="chat_message_story_search_entry">檢索 %1$d</string>
+  <string name="chat_message_story_search_title">劇情檢索明細</string>
+  <string name="chat_message_story_search_hint">這一輪劇情檢索搜了什麼、每段得了多少分；沒入選的原因記在每條末尾。</string>
+  <string name="chat_message_story_search_call">第 %1$d 次檢索</string>
+  <string name="chat_message_story_search_queries">查詢：%1$s</string>
+  <string name="chat_message_story_search_meta">%1$d 段參與評分 · 取前 %2$d 條 · %3$s</string>
+  <string name="chat_message_story_search_meta_vector">已用向量</string>
+  <string name="chat_message_story_search_meta_keyword">僅關鍵詞</string>
+  <string name="chat_message_story_search_score">總分 %1$s</string>
+  <string name="chat_message_story_search_cosine">向量 %1$s</string>
+  <string name="chat_message_story_search_lexical">關鍵詞 %1$s</string>
+  <string name="chat_message_story_search_none">—</string>
+  <string name="chat_message_story_search_no_hits">沒有找到上下文之外的段落</string>
+  <string name="chat_message_story_search_missed">未入選：0 分 %1$d 段 · 超出入選條數 %2$d 段 · 上文已有 %3$d 段</string>
 </resources>

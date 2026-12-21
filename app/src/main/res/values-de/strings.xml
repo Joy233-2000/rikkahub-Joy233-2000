@@ -2035,4 +2035,18 @@
   <string name="media_creation_page_add_reference_image">Referenzbild hinzufügen</string>
   <string name="setting_provider_page_remove_provider_override">Anbieter-Überschreibung entfernen</string>
   <string name="error_card_copy_message">Fehlermeldung kopieren</string>
+  <string name="chat_message_story_search_entry">Suche %1$d</string>
+  <string name="chat_message_story_search_title">Story-Suche im Detail</string>
+  <string name="chat_message_story_search_hint">Was die Story-Suche in diesem Zug gefragt hat, wie die Abschnitte punkteten und warum der Rest aussortiert wurde.</string>
+  <string name="chat_message_story_search_call">Suche %1$d</string>
+  <string name="chat_message_story_search_queries">Abfragen: %1$s</string>
+  <string name="chat_message_story_search_meta">%1$d Abschnitte bewertet · Top %2$d · %3$s</string>
+  <string name="chat_message_story_search_meta_vector">Vektor genutzt</string>
+  <string name="chat_message_story_search_meta_keyword">nur Stichwörter</string>
+  <string name="chat_message_story_search_score">Gesamt %1$s</string>
+  <string name="chat_message_story_search_cosine">Vektor %1$s</string>
+  <string name="chat_message_story_search_lexical">Stichwörter %1$s</string>
+  <string name="chat_message_story_search_none">—</string>
+  <string name="chat_message_story_search_no_hits">Keine Abschnitte außerhalb des Kontexts gefunden</string>
+  <string name="chat_message_story_search_missed">Aussortiert: %1$d ohne Punktzahl · %2$d über dem Limit · %3$d bereits im Kontext</string>
 </resources>
