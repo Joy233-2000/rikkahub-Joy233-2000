@@ -53,7 +53,9 @@ class MemoryRepository(private val memoryDAO: MemoryDAO) {
         ifVersion: String? = null,
         /** false 时不刷新 updatedAt：只改状态这类"内容没变实质"的写入，别让它看起来像被重写过 */
         touch: Boolean = true,
-    ): MemoryWriteResult = update(assistantId, path, ifVersion, allowCreate = true, touch = touch) {
+        /** 剧情助手：profile/preferences 是玩家手写的，不受大小限制 */
+        roleplay: Boolean = false,
+    ): MemoryWriteResult = update(assistantId, path, ifVersion, allowCreate = true, touch = touch, roleplay = roleplay) {
         Edit.Content(content)
     }
 
@@ -124,6 +126,7 @@ class MemoryRepository(private val memoryDAO: MemoryDAO) {
         ifVersion: String?,
         allowCreate: Boolean = false,
         touch: Boolean = true,
+        roleplay: Boolean = false,
         edit: (current: String) -> Edit,
     ): MemoryWriteResult = writeLock.withLock {
         val normalized = MemoryFile.normalizePath(path) ?: return invalidPath(path)
@@ -141,11 +144,11 @@ class MemoryRepository(private val memoryDAO: MemoryDAO) {
         }
         // 只拦会让文件变大的超限写入：迁移来的旧记忆可能本来就超限，得允许一点点删小
         val size = content.toByteArray().size
-        val limit = MemoryFile.limitBytesOf(normalized)
+        val limit = MemoryFile.limitBytesOf(normalized, roleplay)
         if (size > limit && size > current?.content?.toByteArray()?.size ?: 0) {
             val hint = when {
                 // profile 和 preferences 只许就地压缩：拆出去的内容不会再有整篇注入的待遇
-                normalized == MemoryFile.PROFILE_PATH || normalized == MemoryFile.PREFERENCES_PATH ->
+                MemoryFile.isRoleplayUserFile(normalized) ->
                     "Compress it in place: merge duplicate lines and drop outdated details. Do not split it."
                 limit == MemoryFile.MAX_BYTES ->
                     "Merge duplicates and drop outdated details instead of adding more."

@@ -45,6 +45,9 @@ class StoryVectorStore(
 
     private val caches = HashMap<String, Map<String, FloatArray>>()
 
+    // 正在后台补嵌的库：同时只排一个，免得连续几轮检索都往队列里塞同一个库
+    private val scheduled = HashSet<String>()
+
     private fun indexFile(memoryId: String): File {
         val safe = memoryId.replace(Regex("[^A-Za-z0-9_-]"), "_")
         return File(File(appContext.filesDir, DIR_NAME), "$safe.json")
@@ -100,15 +103,18 @@ class StoryVectorStore(
     suspend fun cosines(memoryId: String, query: String, texts: List<String>): DoubleArray? =
         withContext(Dispatchers.IO) {
             if (!embedder.isReady) {
-                appScope.launch { embedder.prepare() }
+                // 模型没就绪：后台准备，好了顺带把缺的向量补上；本轮先按没有向量走
+                scheduleSync(memoryId)
                 return@withContext null
             }
             val qv = embedder.embedQuery(query) ?: return@withContext null
             val index = load(memoryId)
-            if (index.isEmpty()) return@withContext DoubleArray(texts.size) { Double.NaN }
-            DoubleArray(texts.size) { i ->
+            // 索引为空或某段还没向量：本轮按无向量放行，后台补嵌一次，下一轮用上
+            var missing = index.isEmpty()
+            val out = DoubleArray(texts.size) { i ->
                 val vec = index[fp(texts[i])]
                 if (vec == null || vec.size != qv.size) {
+                    missing = true
                     Double.NaN
                 } else {
                     var dot = 0.0
@@ -116,7 +122,21 @@ class StoryVectorStore(
                     dot
                 }
             }
+            if (missing) scheduleSync(memoryId)
+            out
         }
+
+    /** 后台补准备并补嵌一次（幂等）；同一个库同时只排一个任务，失败不影响本轮检索 */
+    private fun scheduleSync(memoryId: String) {
+        synchronized(scheduled) { if (!scheduled.add(memoryId)) return }
+        appScope.launch {
+            try {
+                if (embedder.prepare()) syncAfterConsolidation(memoryId)
+            } finally {
+                synchronized(scheduled) { scheduled.remove(memoryId) }
+            }
+        }
+    }
 
     /** 把当前全部原文段落同步进索引：缺的补嵌，多余的裁掉，原子落盘。失败不影响调用方。 */
     suspend fun sync(memoryId: String, texts: List<String>) {

@@ -2049,4 +2049,20 @@
   <string name="chat_message_story_search_none">—</string>
   <string name="chat_message_story_search_no_hits">لم تُعثر على مقاطع خارج السياق</string>
   <string name="chat_message_story_search_missed">مستبعد: %1$d بلا نقاط · %2$d فوق الحد · %3$d موجود في السياق</string>
+  <string name="assistant_page_memory_timeline_title">الخط الزمني للقصة</string>
+  <string name="assistant_page_memory_timeline_jump">الانتقال إلى story-… (مثل story-0006)</string>
+  <string name="assistant_page_memory_timeline_jump_missing">لا يوجد مقطع story بهذا الرقم</string>
+  <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d مقاطع</string>
+  <string name="assistant_page_memory_timeline_summary">الملخص</string>
+  <string name="assistant_page_memory_timeline_digest">الخلاصة</string>
+  <string name="assistant_page_memory_timeline_pending">قيد الانتظار</string>
+  <string name="assistant_page_memory_timeline_digest_count">%1$d خلاصات</string>
+  <string name="assistant_page_memory_timeline_no_digest">لا توجد خلاصة</string>
+  <string name="assistant_page_memory_timeline_summary_missing">الملخص محذوف</string>
+  <string name="assistant_page_memory_delete_summary">حذف الملخص</string>
+  <string name="assistant_page_memory_delete_digest">حذف الخلاصة</string>
+  <string name="assistant_page_memory_recap_title">ملخص ما سبق</string>
+  <string name="assistant_page_memory_recap_hint">يُحقن كاملاً دائماً · لا يُعاد كتابته</string>
+  <string name="assistant_page_memory_recap_covers">يغطي %1$s – %2$s</string>
+  <string name="assistant_page_memory_recap_range">%1$s – %2$s · %3$d فقرات</string>
 </resources>

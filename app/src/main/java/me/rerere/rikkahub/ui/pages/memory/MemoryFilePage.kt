@@ -87,6 +87,7 @@ fun MemoryFilePage(memoryId: String, path: String?) {
         }
     )
     val state by vm.state.collectAsStateWithLifecycle()
+    val roleplay by vm.roleplay.collectAsStateWithLifecycle()
     val navController = LocalNavController.current
     val toaster = LocalToaster.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -126,7 +127,8 @@ fun MemoryFilePage(memoryId: String, path: String?) {
     val currentSize = remember(file) { file?.content?.toByteArray()?.size ?: 0 }
     val draftSize = draftContent.toByteArray().size
     // 模型能写的记忆文件共用一档上限，保存前按同一个规则判断
-    val draftLimit = remember(base.path) { MemoryFile.limitBytesOf(base.path) }
+    // 剧情助手的 profile/preferences 是玩家手写的，不设大小上限
+    val draftLimit = remember(base.path, roleplay) { MemoryFile.limitBytesOf(base.path, roleplay) }
     val draftContentValid = draftSize <= draftLimit || draftSize <= currentSize
     val canSave = draftContentValid && if (isNew) draftPathValid else draftContent != unchangedContent
 

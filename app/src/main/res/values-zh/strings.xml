@@ -2092,4 +2092,20 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="media_creation_page_add_reference_image">添加参考图片</string>
   <string name="setting_provider_page_remove_provider_override">移除提供商重写</string>
   <string name="error_card_copy_message">复制错误消息</string>
+  <string name="assistant_page_memory_timeline_title">剧情时间线</string>
+  <string name="assistant_page_memory_timeline_jump">跳到 story-…（如 story-0006）</string>
+  <string name="assistant_page_memory_timeline_jump_missing">没有找到这个 story 编号</string>
+  <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d 块</string>
+  <string name="assistant_page_memory_timeline_summary">总结</string>
+  <string name="assistant_page_memory_timeline_digest">梗概</string>
+  <string name="assistant_page_memory_timeline_pending">待整理</string>
+  <string name="assistant_page_memory_timeline_digest_count">%1$d 条梗概</string>
+  <string name="assistant_page_memory_timeline_no_digest">没有梗概</string>
+  <string name="assistant_page_memory_timeline_summary_missing">总结已删</string>
+  <string name="assistant_page_memory_delete_summary">删除总结</string>
+  <string name="assistant_page_memory_delete_digest">删除梗概</string>
+  <string name="assistant_page_memory_recap_title">前情提要</string>
+  <string name="assistant_page_memory_recap_hint">整段注入 · 写后不改</string>
+  <string name="assistant_page_memory_recap_covers">覆盖 %1$s – %2$s</string>
+  <string name="assistant_page_memory_recap_range">%1$s – %2$s · %3$d 段</string>
 </resources>

@@ -21,12 +21,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -36,13 +40,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,9 +58,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,15 +75,27 @@ import me.rerere.rikkahub.data.ai.MemoryConsolidationStatus
 import me.rerere.rikkahub.data.ai.MemoryRecall
 import me.rerere.rikkahub.data.ai.MemorySnapshot
 import me.rerere.rikkahub.data.ai.RECALL_PATH
+import me.rerere.rikkahub.data.ai.DIGEST_DIR
+import me.rerere.rikkahub.data.ai.RECAP_DIR
+import me.rerere.rikkahub.data.ai.RecapTimelineSegment
+import me.rerere.rikkahub.data.ai.StoryRecap
+import me.rerere.rikkahub.data.ai.StoryTimelineEntry
+import me.rerere.rikkahub.data.ai.StoryTimelineSegment
 import me.rerere.rikkahub.data.ai.blocksToInject
+import me.rerere.rikkahub.data.ai.digestIdOf
 import me.rerere.rikkahub.data.ai.estimateTokens
+import me.rerere.rikkahub.data.ai.parseStoryJumpSequence
+import me.rerere.rikkahub.data.ai.recapTimeline
 import me.rerere.rikkahub.data.ai.roleplayFullBlocks
 import me.rerere.rikkahub.data.ai.roleplayInjectedSummaries
+import me.rerere.rikkahub.data.ai.storyTimeline
+import me.rerere.rikkahub.data.ai.toStoryRecap
 import me.rerere.rikkahub.data.ai.OnnxEmbedder
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.model.groupByDirectory
 import me.rerere.rikkahub.data.model.memoryTitleOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
 import me.rerere.rikkahub.ui.components.nav.BackButton
@@ -471,6 +492,77 @@ private fun MemoryFilesTab(
     // 「关于你」那一组钉满能占一整屏，平时要看的只有 profile、preferences、一张钉选和 recall
     var showAllPinned by rememberSaveable { mutableStateOf(false) }
 
+    val scope = rememberCoroutineScope()
+    // 剧情模式：日记和梗概按块合并成一条时间线，前情提要单独一组；
+    // 进这两个卡片的文件不再出现在下面的普通文件分组里
+    val specialPaths = remember(memories, roleplay) {
+        if (!roleplay) emptySet() else buildSet {
+            memories.forEach { file ->
+                val special = MemoryFile.diarySequenceOf(file.path) != null ||
+                    (file.path.startsWith("$DIGEST_DIR/") && file.path.endsWith(".md") &&
+                        MemoryFile.blockSequenceOf(file.name) != null) ||
+                    (file.path.startsWith("$RECAP_DIR/") && file.toStoryRecap() != null)
+                if (special) add(file.path)
+            }
+        }
+    }
+    val otherGroups = remember(memoryGroups, specialPaths) {
+        if (specialPaths.isEmpty()) {
+            memoryGroups
+        } else {
+            memoryGroups.map { (directory, files) -> directory to files.filterNot { it.path in specialPaths } }
+                .filter { it.second.isNotEmpty() }
+        }
+    }
+    val timeline = remember(memories, injectedPaths, roleplay) {
+        if (roleplay) memories.storyTimeline(injectedPaths) else emptyList()
+    }
+    val recapSegments = remember(memories, roleplay) {
+        if (roleplay) memories.recapTimeline() else emptyList()
+    }
+    // 时间线和前情提要都默认只展开最新一段；展开状态只在这次页面里保持
+    val expandedSegments = remember { mutableStateListOf<Int>() }
+    val expandedRecapSegments = remember { mutableStateListOf<Int>() }
+    val latestTimelineKey = timeline.firstOrNull()?.key
+    LaunchedEffect(latestTimelineKey) {
+        // 首次进入展开最新一段；页面开着时又长出新块，也自动把新的最新段展开
+        if (latestTimelineKey != null && latestTimelineKey !in expandedSegments) expandedSegments.add(latestTimelineKey)
+    }
+    val latestRecapKey = recapSegments.firstOrNull()?.key
+    LaunchedEffect(latestRecapKey) {
+        if (latestRecapKey != null && latestRecapKey !in expandedRecapSegments) expandedRecapSegments.add(latestRecapKey)
+    }
+    // 跳转定位：每个块有自己的定位器；输入编号后展开所在段、滚到那一行、短暂高亮
+    val entryRequesters = remember(timeline) {
+        timeline.flatMap { it.entries }.associate { it.sequence to BringIntoViewRequester() }
+    }
+    var jumpQuery by rememberSaveable { mutableStateOf("") }
+    var jumpError by remember { mutableStateOf(false) }
+    var highlightSeq by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(highlightSeq) {
+        if (highlightSeq != null) {
+            delay(2500)
+            highlightSeq = null
+        }
+    }
+    fun submitJump() {
+        val seq = parseStoryJumpSequence(jumpQuery)
+        val segment = seq?.let { target -> timeline.firstOrNull { segment -> segment.entries.any { it.sequence == target } } }
+        if (seq == null || segment == null) {
+            jumpError = true
+            return
+        }
+        if (segment.key !in expandedSegments) expandedSegments.add(segment.key)
+        highlightSeq = seq
+        jumpError = false
+        jumpQuery = ""
+        scope.launch {
+            // 等展开后的布局落定再滚
+            delay(100)
+            entryRequesters[seq]?.bringIntoView()
+        }
+    }
+
     // 空列表不滚动，占位才能在剩余空间里居中
     if (memoryGroups.isEmpty()) {
         Column(
@@ -528,7 +620,41 @@ private fun MemoryFilesTab(
             )
         }
 
-        memoryGroups.fastForEach { (directory, files) ->
+        if (roleplay && timeline.isNotEmpty()) {
+            StoryTimelineJumpField(
+                query = jumpQuery,
+                onQueryChange = {
+                    jumpQuery = it
+                    jumpError = false
+                },
+                error = jumpError,
+                onSubmit = { submitJump() },
+            )
+            StoryTimelineSection(
+                segments = timeline,
+                expandedKeys = expandedSegments,
+                highlightSeq = highlightSeq,
+                entryRequesters = entryRequesters,
+                onToggle = { key ->
+                    if (key in expandedSegments) expandedSegments.remove(key) else expandedSegments.add(key)
+                },
+                onOpenMemory = onOpenMemory,
+                onRequestDelete = { path -> memories.firstOrNull { it.path == path }?.let { pendingDeleteMemory = it } },
+            )
+        }
+        if (roleplay && recapSegments.isNotEmpty()) {
+            RecapTimelineSection(
+                segments = recapSegments,
+                expandedKeys = expandedRecapSegments,
+                onToggle = { key ->
+                    if (key in expandedRecapSegments) expandedRecapSegments.remove(key) else expandedRecapSegments.add(key)
+                },
+                onOpenMemory = onOpenMemory,
+                onRequestDelete = { path -> memories.firstOrNull { it.path == path }?.let { pendingDeleteMemory = it } },
+            )
+        }
+
+        otherGroups.fastForEach { (directory, files) ->
             val isDiary = directory == MemoryFile.DIARY_DIR
             // 根目录这一组是「关于你」：profile、preferences、钉选文件和 recall 都并在这里
             val isYou = directory == "/"
@@ -727,6 +853,361 @@ private fun MemoryFilesTab(
             )
         }
     )
+}
+
+/** 跳到某一块：输入编号或块名，确认后展开所在段并定位高亮 */
+@Composable
+private fun StoryTimelineJumpField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    error: Boolean,
+    onSubmit: () -> Unit,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        isError = error,
+        textStyle = MaterialTheme.typography.bodyMedium,
+        placeholder = {
+            Text(
+                text = stringResource(R.string.assistant_page_memory_timeline_jump),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        },
+        supportingText = if (error) {
+            {
+                Text(
+                    text = stringResource(R.string.assistant_page_memory_timeline_jump_missing),
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+        } else {
+            null
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+    )
+}
+
+/**
+ * 剧情时间线：一个 story 块一行，右边两个入口分别打开它的总结和梗概。
+ * 旧块按编号每 20 块一段折起来，默认只展开最新一段，列表再长也不会一次铺满。
+ */
+@Composable
+private fun StoryTimelineSection(
+    segments: List<StoryTimelineSegment>,
+    expandedKeys: List<Int>,
+    highlightSeq: Int?,
+    entryRequesters: Map<Int, BringIntoViewRequester>,
+    onToggle: (Int) -> Unit,
+    onOpenMemory: (String) -> Unit,
+    onRequestDelete: (String) -> Unit,
+) {
+    CardGroup(
+        title = { Text(stringResource(R.string.assistant_page_memory_timeline_title)) },
+    ) {
+        segments.forEach { segment ->
+            val expanded = segment.key in expandedKeys
+            formItem {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onToggle(segment.key) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.assistant_page_memory_timeline_range,
+                                MemoryFile.blockNameOf(segment.startSequence),
+                                MemoryFile.blockNameOf(segment.endSequence),
+                                segment.entries.size,
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (expanded) {
+                        segment.entries.forEachIndexed { index, entry ->
+                            if (index > 0) {
+                                TimelineDivider()
+                            }
+                            StoryTimelineRow(
+                                entry = entry,
+                                highlighted = entry.sequence == highlightSeq,
+                                requester = entryRequesters[entry.sequence],
+                                onOpenMemory = onOpenMemory,
+                                onRequestDelete = onRequestDelete,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimelineDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(0.5.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+    )
+}
+
+@Composable
+private fun StoryTimelineRow(
+    entry: StoryTimelineEntry,
+    highlighted: Boolean,
+    requester: BringIntoViewRequester?,
+    onOpenMemory: (String) -> Unit,
+    onRequestDelete: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (requester != null) Modifier.bringIntoViewRequester(requester) else Modifier)
+            .background(
+                color = if (highlighted) {
+                    MaterialTheme.colorScheme.secondaryContainer
+                } else {
+                    Color.Transparent
+                },
+                shape = RoundedCornerShape(8.dp),
+            )
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = entry.block,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (entry.injected) {
+                    Text(
+                        text = stringResource(R.string.assistant_page_memory_injected_tag),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Text(
+                text = timelineEntryMeta(entry),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        TextButton(
+            onClick = { entry.summaryPath?.let(onOpenMemory) },
+            enabled = entry.summaryPath != null,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.assistant_page_memory_timeline_summary),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        TextButton(
+            onClick = { entry.digestPath?.let(onOpenMemory) },
+            enabled = entry.digestPath != null,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.assistant_page_memory_timeline_digest),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        ItemActionMenu(
+            actions = buildList {
+                entry.summaryPath?.let { path ->
+                    add(
+                        ItemAction(
+                            text = stringResource(R.string.assistant_page_memory_delete_summary),
+                            icon = HugeIcons.Delete01,
+                            destructive = true,
+                            onClick = { onRequestDelete(path) },
+                        )
+                    )
+                }
+                entry.digestPath?.let { path ->
+                    add(
+                        ItemAction(
+                            text = stringResource(R.string.assistant_page_memory_delete_digest),
+                            icon = HugeIcons.Delete01,
+                            destructive = true,
+                            onClick = { onRequestDelete(path) },
+                        )
+                    )
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun timelineEntryMeta(entry: StoryTimelineEntry): String {
+    val parts = buildList {
+        when {
+            entry.pending -> add(stringResource(R.string.assistant_page_memory_timeline_pending))
+            entry.digestPath != null ->
+                add(stringResource(R.string.assistant_page_memory_timeline_digest_count, entry.digestCount))
+
+            else -> add(stringResource(R.string.assistant_page_memory_timeline_no_digest))
+        }
+        if (entry.summaryPath == null) add(stringResource(R.string.assistant_page_memory_timeline_summary_missing))
+    }
+    return parts.joinToString(" · ")
+}
+
+/** 前情提要：一段覆盖一大批旧梗概，单独一组；同样按段序号每 20 段折起来 */
+@Composable
+private fun RecapTimelineSection(
+    segments: List<RecapTimelineSegment>,
+    expandedKeys: List<Int>,
+    onToggle: (Int) -> Unit,
+    onOpenMemory: (String) -> Unit,
+    onRequestDelete: (String) -> Unit,
+) {
+    CardGroup(
+        title = { Text(stringResource(R.string.assistant_page_memory_recap_title)) },
+    ) {
+        item(
+            headlineContent = {
+                Text(
+                    text = stringResource(R.string.assistant_page_memory_recap_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+        )
+        segments.forEach { segment ->
+            val expanded = segment.key in expandedKeys
+            formItem {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onToggle(segment.key) }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (expanded) HugeIcons.ArrowUp01 else HugeIcons.ArrowDown01,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.assistant_page_memory_recap_range,
+                                String.format(Locale.ROOT, "%04d", segment.startSeq),
+                                String.format(Locale.ROOT, "%04d", segment.endSeq),
+                                segment.recaps.size,
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (expanded) {
+                        segment.recaps.forEachIndexed { index, recap ->
+                            if (index > 0) {
+                                TimelineDivider()
+                            }
+                            RecapTimelineRow(
+                                recap = recap,
+                                onOpenMemory = onOpenMemory,
+                                onRequestDelete = onRequestDelete,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecapTimelineRow(
+    recap: StoryRecap,
+    onOpenMemory: (String) -> Unit,
+    onRequestDelete: (String) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onOpenMemory(recap.path) }
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = String.format(Locale.ROOT, "%04d", recap.seq),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = stringResource(
+                    R.string.assistant_page_memory_recap_covers,
+                    digestIdOf(recap.fromOrder),
+                    digestIdOf(recap.toOrder),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (recap.count > 0) {
+                Text(
+                    text = stringResource(R.string.assistant_page_memory_timeline_digest_count, recap.count),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        ItemActionMenu(
+            actions = listOf(
+                ItemAction(
+                    text = stringResource(R.string.delete),
+                    icon = HugeIcons.Delete01,
+                    destructive = true,
+                    onClick = { onRequestDelete(recap.path) },
+                )
+            )
+        )
+    }
 }
 
 /** 后台整理的状态和手动入口 */

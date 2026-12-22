@@ -52,6 +52,9 @@ class RecallVectorStore(
     // 内存缓存：不可变 snapshot，写入时整体替换，读侧无锁
     private val caches = HashMap<String, Map<String, FloatArray>>()
 
+    // 正在后台补嵌的库：同时只排一个，免得连续几轮检索都往队列里塞同一个库
+    private val scheduled = HashSet<String>()
+
     private fun indexFile(memoryId: String): File {
         val safe = memoryId.replace(Regex("[^A-Za-z0-9_-]"), "_")
         return File(File(appContext.filesDir, DIR_NAME), "$safe.json")
@@ -103,16 +106,20 @@ class RecallVectorStore(
     override suspend fun cosines(memoryId: String, query: String, texts: List<String>): DoubleArray? =
         withContext(Dispatchers.IO) {
             if (!embedder.isReady) {
-                // 开关在但嵌入器没就绪（刚重启/设置从备份恢复）：后台补准备（幂等），本轮先走词法
-                appScope.launch { embedder.prepare() }
+                // 开关在但嵌入器没就绪（刚重启/设置从备份恢复）：后台补准备，就绪后顺带把缺的向量补上；
+                // 本轮先走词法
+                scheduleSync(memoryId)
                 return@withContext null
             }
             val qv = embedder.embedQuery(query) ?: return@withContext null
             val index = load(memoryId)
-            if (index.isEmpty()) return@withContext DoubleArray(texts.size) { Double.NaN }
-            DoubleArray(texts.size) { i ->
+            // 索引是空的、或者有条目没向量（新条目、手改过的文字、上次补嵌没跑完）：
+            // 本轮照常按没有向量处理，后台补嵌一次，下一轮就能用上
+            var missing = index.isEmpty()
+            val out = DoubleArray(texts.size) { i ->
                 val vec = index[fp(texts[i])]
                 if (vec == null || vec.size != qv.size) {
+                    missing = true
                     Double.NaN
                 } else {
                     var dot = 0.0
@@ -120,7 +127,21 @@ class RecallVectorStore(
                     dot
                 }
             }
+            if (missing) scheduleSync(memoryId)
+            out
         }
+
+    /** 后台补准备并补嵌一次（幂等）；同一个库同时只排一个任务，失败不影响本轮检索 */
+    private fun scheduleSync(memoryId: String) {
+        synchronized(scheduled) { if (!scheduled.add(memoryId)) return }
+        appScope.launch {
+            try {
+                if (embedder.prepare()) syncAfterConsolidation(memoryId)
+            } finally {
+                synchronized(scheduled) { scheduled.remove(memoryId) }
+            }
+        }
+    }
 
     /** 把条目文本集合同步进向量索引：缺的补嵌，多余的裁掉，原子落盘。失败不影响调用方。 */
     suspend fun sync(memoryId: String, entries: List<RecallEntry>) {

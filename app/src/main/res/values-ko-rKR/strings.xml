@@ -2051,4 +2051,20 @@ mDNS 주소: .local 호스트네임을 사용하며, IP를 몰라도 같은 네�
   <string name="chat_message_story_search_none">—</string>
   <string name="chat_message_story_search_no_hits">컨텍스트 밖의 단락을 찾지 못했습니다</string>
   <string name="chat_message_story_search_missed">미선택: 점수 0 %1$d개 · 개수 초과 %2$d개 · 컨텍스트에 있음 %3$d개</string>
+  <string name="assistant_page_memory_timeline_title">스토리 타임라인</string>
+  <string name="assistant_page_memory_timeline_jump">story-…로 이동 (예: story-0006)</string>
+  <string name="assistant_page_memory_timeline_jump_missing">해당 번호의 story 블록이 없습니다</string>
+  <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d개 블록</string>
+  <string name="assistant_page_memory_timeline_summary">요약</string>
+  <string name="assistant_page_memory_timeline_digest">줄거리</string>
+  <string name="assistant_page_memory_timeline_pending">정리 대기</string>
+  <string name="assistant_page_memory_timeline_digest_count">줄거리 %1$d개</string>
+  <string name="assistant_page_memory_timeline_no_digest">줄거리 없음</string>
+  <string name="assistant_page_memory_timeline_summary_missing">요약 삭제됨</string>
+  <string name="assistant_page_memory_delete_summary">요약 삭제</string>
+  <string name="assistant_page_memory_delete_digest">줄거리 삭제</string>
+  <string name="assistant_page_memory_recap_title">앞선 이야기</string>
+  <string name="assistant_page_memory_recap_hint">항상 통째로 주입 · 작성 후 수정 없음</string>
+  <string name="assistant_page_memory_recap_covers">%1$s – %2$s 포함</string>
+  <string name="assistant_page_memory_recap_range">%1$s – %2$s · %3$d개 구간</string>
 </resources>

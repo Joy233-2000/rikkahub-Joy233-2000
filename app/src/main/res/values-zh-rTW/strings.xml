@@ -2076,4 +2076,20 @@
   <string name="chat_message_story_search_none">—</string>
   <string name="chat_message_story_search_no_hits">沒有找到上下文之外的段落</string>
   <string name="chat_message_story_search_missed">未入選：0 分 %1$d 段 · 超出入選條數 %2$d 段 · 上文已有 %3$d 段</string>
+  <string name="assistant_page_memory_timeline_title">劇情時間線</string>
+  <string name="assistant_page_memory_timeline_jump">跳到 story-…（如 story-0006）</string>
+  <string name="assistant_page_memory_timeline_jump_missing">沒有找到這個 story 編號</string>
+  <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d 塊</string>
+  <string name="assistant_page_memory_timeline_summary">總結</string>
+  <string name="assistant_page_memory_timeline_digest">梗概</string>
+  <string name="assistant_page_memory_timeline_pending">待整理</string>
+  <string name="assistant_page_memory_timeline_digest_count">%1$d 條梗概</string>
+  <string name="assistant_page_memory_timeline_no_digest">沒有梗概</string>
+  <string name="assistant_page_memory_timeline_summary_missing">總結已刪</string>
+  <string name="assistant_page_memory_delete_summary">刪除總結</string>
+  <string name="assistant_page_memory_delete_digest">刪除梗概</string>
+  <string name="assistant_page_memory_recap_title">前情提要</string>
+  <string name="assistant_page_memory_recap_hint">整段注入 · 寫後不改</string>
+  <string name="assistant_page_memory_recap_covers">覆蓋 %1$s – %2$s</string>
+  <string name="assistant_page_memory_recap_range">%1$s – %2$s · %3$d 段</string>
 </resources>

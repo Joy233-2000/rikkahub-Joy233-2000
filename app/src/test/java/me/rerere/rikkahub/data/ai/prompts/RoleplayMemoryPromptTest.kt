@@ -70,10 +70,29 @@ class RoleplayMemoryPromptTest {
         assertTrue(prompt.contains("↳ S-0003"))
         assertTrue(prompt.contains("· /diary/story-0001.md"))
         assertFalse(prompt.contains("更早的正文不该出现。"))
-        // 最新两块整篇给
-        assertTrue(prompt.contains("<latest_summary>"))
+        // 最新两块整篇给，每篇标签上都带块名，模型不用再靠顺序猜
+        assertTrue(prompt.contains("<latest_summary block=\"story-0002\">"))
+        assertTrue(prompt.contains("<latest_summary block=\"story-0003\">"))
         assertTrue(prompt.contains("中间那块的正文。"))
         assertTrue(prompt.contains("澄把伞塞给了他。"))
+    }
+
+    @Test
+    fun `every whole summary carries its own block name, never a real date`() {
+        val prompt = buildRoleplayMemoryPrompt(
+            listOf(
+                profile(),
+                block("story-0004", pending = false, body = "## 经过\n\n第四块正文。"),
+                pendingBlock(),
+            )
+        )
+
+        // 两块整篇总结各自带块名（第四块 + 待整理的 story-0003）
+        assertTrue(prompt.contains("<latest_summary block=\"story-0003\">"))
+        assertTrue(prompt.contains("<latest_summary block=\"story-0004\">"))
+        // 标签只写块名，不露真实日期
+        assertFalse(prompt.contains("date=\""))
+        assertFalse(prompt.contains("2026-"))
     }
 
     @Test

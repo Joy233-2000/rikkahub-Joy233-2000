@@ -2,6 +2,7 @@ package me.rerere.rikkahub.ui.pages.memory
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import me.rerere.rikkahub.data.datastore.SettingsStore
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -30,9 +31,15 @@ class MemoryFileVM(
     private val memoryId: String,
     path: String?,
     private val memoryRepository: MemoryRepository,
+    settingsStore: SettingsStore,
 ) : ViewModel() {
     // 工具调用里的路径是模型给的，可能没带开头的斜杠
     private val normalizedPath = path?.let(MemoryFile::normalizePath)
+
+    /** 这个库属于剧情助手：profile/preferences 是玩家手写的设定，保存时不受大小限制 */
+    val roleplay: StateFlow<Boolean> = settingsStore.settingsFlow
+        .map { settings -> settings.assistants.any { it.id.toString() == memoryId && it.roleplayMode } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val state: StateFlow<MemoryFileState> =
         if (normalizedPath == null) {
@@ -46,14 +53,22 @@ class MemoryFileVM(
     /** 新建文件，路径已被占用时返回 [MemoryWriteResult.Conflict] */
     fun create(path: String, content: String, onResult: (MemoryWriteResult) -> Unit) {
         viewModelScope.launch {
-            onResult(memoryRepository.writeFile(memoryId, path, content, MemoryRepository.NEW_FILE_VERSION))
+            onResult(
+                memoryRepository.writeFile(
+                    memoryId,
+                    path,
+                    content,
+                    MemoryRepository.NEW_FILE_VERSION,
+                    roleplay = roleplay.value,
+                )
+            )
         }
     }
 
     fun save(content: String, onResult: (MemoryWriteResult) -> Unit) {
         val path = normalizedPath ?: return
         viewModelScope.launch {
-            onResult(memoryRepository.writeFile(memoryId, path, content))
+            onResult(memoryRepository.writeFile(memoryId, path, content, roleplay = roleplay.value))
         }
     }
 

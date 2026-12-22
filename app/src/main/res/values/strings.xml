@@ -2089,4 +2089,20 @@
   <string name="media_creation_page_add_reference_image">Add reference image</string>
   <string name="setting_provider_page_remove_provider_override">Remove provider override</string>
   <string name="error_card_copy_message">Copy error message</string>
+  <string name="assistant_page_memory_timeline_title">Story timeline</string>
+  <string name="assistant_page_memory_timeline_jump">Jump to story-… (e.g. story-0006)</string>
+  <string name="assistant_page_memory_timeline_jump_missing">No story block with that number</string>
+  <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d blocks</string>
+  <string name="assistant_page_memory_timeline_summary">Summary</string>
+  <string name="assistant_page_memory_timeline_digest">Digest</string>
+  <string name="assistant_page_memory_timeline_pending">Pending</string>
+  <string name="assistant_page_memory_timeline_digest_count">%1$d digests</string>
+  <string name="assistant_page_memory_timeline_no_digest">No digest</string>
+  <string name="assistant_page_memory_timeline_summary_missing">Summary deleted</string>
+  <string name="assistant_page_memory_delete_summary">Delete summary</string>
+  <string name="assistant_page_memory_delete_digest">Delete digest</string>
+  <string name="assistant_page_memory_recap_title">Recap</string>
+  <string name="assistant_page_memory_recap_hint">Always injected · never rewritten</string>
+  <string name="assistant_page_memory_recap_covers">Covers %1$s – %2$s</string>
+  <string name="assistant_page_memory_recap_range">%1$s – %2$s · %3$d recaps</string>
 </resources>

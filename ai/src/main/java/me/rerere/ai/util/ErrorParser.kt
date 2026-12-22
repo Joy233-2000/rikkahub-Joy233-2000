@@ -11,6 +11,39 @@ class HttpException(
     message: String
 ) : RuntimeException(message)
 
+/** 错误正文最多露多长：够看清服务端说了什么，又不至于把整页 HTML 甩进提示 */
+private const val MAX_ERROR_BODY_CHARS = 500
+
+/**
+ * 把失败响应的正文转成可读的异常；解不出来就原样退回一段正文，不再抛解析异常。
+ *
+ * 有的服务商 / 网关出错时会把 JSON 包进流式格式（`data:{"error":...}`），以前直接拿去解析，
+ * 解析异常会把真正的错误顶掉，界面只剩一串看不懂的 JSON 报错；这里先剥掉流式外壳再解析。
+ */
+fun parseErrorBody(bodyRaw: String?): HttpException? {
+    val raw = bodyRaw?.trim().orEmpty()
+    if (raw.isEmpty()) return null
+    val payload = stripSsePrefix(raw)
+    val parsed = runCatching { Json.parseToJsonElement(payload) }.getOrNull()
+    val detail = parsed?.let { runCatching { it.parseErrorDetail() }.getOrNull() }
+    // 解析出来的和兜底原文统一截断：服务端偶尔甩一整页 HTML 或超长报错
+    val message = (detail?.message?.takeIf { it.isNotBlank() } ?: raw).trim()
+    return HttpException(message.take(MAX_ERROR_BODY_CHARS))
+}
+
+/**
+ * 剥掉流式响应的外壳：整段只有 `data:` / `event:` / `id:` / `retry:` / 注释行时，
+ * 把各条 `data:` 的内容拼回去；不是流式格式就原样返回。
+ */
+internal fun stripSsePrefix(raw: String): String {
+    val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val dataLines = lines.filter { it.startsWith("data:") }
+    if (dataLines.isEmpty()) return raw
+    val sseFields = listOf("data:", "event:", "id:", "retry:", ":")
+    if (!lines.all { line -> sseFields.any { line.startsWith(it) } }) return raw
+    return dataLines.joinToString("\n") { it.removePrefix("data:").trimStart() }.trim()
+}
+
 fun JsonElement.parseErrorDetail(): HttpException {
     return when (this) {
         is JsonObject -> {

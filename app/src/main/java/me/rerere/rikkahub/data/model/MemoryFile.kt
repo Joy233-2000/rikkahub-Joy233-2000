@@ -119,14 +119,21 @@ data class MemoryFile(
         // 与 data.ai.RECALL_PATH 相同的路径；data.model 不反向依赖 data.ai，这里留一份字面量
         private const val RECALL_FILE = "/recall.md"
 
+        /** 剧情模式下由玩家手写的两个长期设定文件：profile 和 preferences */
+        fun isRoleplayUserFile(path: String): Boolean =
+            path == PROFILE_PATH || path == PREFERENCES_PATH
+
         /**
          * 这个路径适用的字节上限。
          *
          * 模型能写的记忆文件（profile、preferences、主题文件）统一到 [MAX_MEMORY_BYTES]；
          * 日记块由系统自己写、每次整块注入，用 [MAX_BYTES]；recall 只被检索、不进上下文，
          * 单独放宽到 [RECALL_MAX_BYTES]，好让条数上限先起作用。
+         * 剧情模式里 profile 和 preferences 是玩家手写的角色卡和设定、整篇注入不做截断，
+         * 不设上限（[roleplay] 为 true 时跳过这两项的限制）。
          */
-        fun limitBytesOf(path: String): Int = when {
+        fun limitBytesOf(path: String, roleplay: Boolean = false): Int = when {
+            roleplay && isRoleplayUserFile(path) -> Int.MAX_VALUE
             path == RECALL_FILE -> RECALL_MAX_BYTES
             diaryDateOf(path) != null || diarySequenceOf(path) != null -> MAX_BYTES
             // 剧情模式的梗概和前情提要由程序落盘，一篇总结切成多片、切片原文照抄，

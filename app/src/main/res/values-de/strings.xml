@@ -2049,4 +2049,20 @@
   <string name="chat_message_story_search_none">—</string>
   <string name="chat_message_story_search_no_hits">Keine Abschnitte außerhalb des Kontexts gefunden</string>
   <string name="chat_message_story_search_missed">Aussortiert: %1$d ohne Punktzahl · %2$d über dem Limit · %3$d bereits im Kontext</string>
+  <string name="assistant_page_memory_timeline_title">Story-Zeitleiste</string>
+  <string name="assistant_page_memory_timeline_jump">Zu story-… springen (z. B. story-0006)</string>
+  <string name="assistant_page_memory_timeline_jump_missing">Kein Story-Block mit dieser Nummer</string>
+  <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d Blöcke</string>
+  <string name="assistant_page_memory_timeline_summary">Zusammenfassung</string>
+  <string name="assistant_page_memory_timeline_digest">Kurzfassung</string>
+  <string name="assistant_page_memory_timeline_pending">Ausstehend</string>
+  <string name="assistant_page_memory_timeline_digest_count">%1$d Kurzfassungen</string>
+  <string name="assistant_page_memory_timeline_no_digest">Keine Kurzfassung</string>
+  <string name="assistant_page_memory_timeline_summary_missing">Zusammenfassung gelöscht</string>
+  <string name="assistant_page_memory_delete_summary">Zusammenfassung löschen</string>
+  <string name="assistant_page_memory_delete_digest">Kurzfassung löschen</string>
+  <string name="assistant_page_memory_recap_title">Rückblick</string>
+  <string name="assistant_page_memory_recap_hint">Immer vollständig injiziert · nicht umgeschrieben</string>
+  <string name="assistant_page_memory_recap_covers">Deckt %1$s – %2$s ab</string>
+  <string name="assistant_page_memory_recap_range">%1$s – %2$s · %3$d Rückblicke</string>
 </resources>

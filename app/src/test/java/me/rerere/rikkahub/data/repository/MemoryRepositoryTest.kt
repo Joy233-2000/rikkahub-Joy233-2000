@@ -157,6 +157,19 @@ class MemoryRepositoryTest {
     }
 
     @Test
+    fun `roleplay profile and preferences ignore the size limit`() = runBlocking {
+        val big = "字".repeat(10_000) // ≈30KB，远超主题文件的 4KB
+        val daily = "daily"
+
+        assertTrue(repository.writeFile(assistant, "/profile.md", big, roleplay = true) is MemoryWriteResult.Success)
+        assertTrue(repository.writeFile(assistant, "/preferences.md", big, roleplay = true) is MemoryWriteResult.Success)
+        // 同一个库里别的文件仍按原来的上限
+        assertTrue(repository.writeFile(assistant, "/topics/big.md", big, roleplay = true) is MemoryWriteResult.Rejected)
+        // 日常助手不受影响
+        assertTrue(repository.writeFile(daily, "/profile.md", big) is MemoryWriteResult.Rejected)
+    }
+
+    @Test
     fun `diary blocks and the recall index keep the large limit`() = runBlocking {
         // 压缩摘要可能很长：超过主题文件的 4KB，但远小于 48KB
         val long = "字".repeat(3000) // ≈9KB

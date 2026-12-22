@@ -2051,4 +2051,20 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="chat_message_story_search_none">—</string>
   <string name="chat_message_story_search_no_hits">文脈外の段落は見つかりませんでした</string>
   <string name="chat_message_story_search_missed">未採用：スコア 0 が %1$d 段落 · 件数超え %2$d 段落 · 文脈に既出 %3$d 段落</string>
+  <string name="assistant_page_memory_timeline_title">ストーリータイムライン</string>
+  <string name="assistant_page_memory_timeline_jump">story-… へ移動（例: story-0006）</string>
+  <string name="assistant_page_memory_timeline_jump_missing">その番号の story ブロックはありません</string>
+  <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d ブロック</string>
+  <string name="assistant_page_memory_timeline_summary">まとめ</string>
+  <string name="assistant_page_memory_timeline_digest">あらすじ</string>
+  <string name="assistant_page_memory_timeline_pending">未整理</string>
+  <string name="assistant_page_memory_timeline_digest_count">あらすじ %1$d 件</string>
+  <string name="assistant_page_memory_timeline_no_digest">あらすじなし</string>
+  <string name="assistant_page_memory_timeline_summary_missing">まとめは削除済み</string>
+  <string name="assistant_page_memory_delete_summary">まとめを削除</string>
+  <string name="assistant_page_memory_delete_digest">あらすじを削除</string>
+  <string name="assistant_page_memory_recap_title">これまでの経緯</string>
+  <string name="assistant_page_memory_recap_hint">常に全体を注入 · 書き換え不可</string>
+  <string name="assistant_page_memory_recap_covers">%1$s – %2$s をカバー</string>
+  <string name="assistant_page_memory_recap_range">%1$s – %2$s · %3$d 件</string>
 </resources>

@@ -68,6 +68,19 @@ class MemoryFileDiaryTest {
     }
 
     @Test
+    fun `roleplay profile and preferences have no size limit`() {
+        // 剧情模式：玩家手写的两个长期设定不设上限
+        assertEquals(Int.MAX_VALUE, MemoryFile.limitBytesOf("/profile.md", roleplay = true))
+        assertEquals(Int.MAX_VALUE, MemoryFile.limitBytesOf("/preferences.md", roleplay = true))
+        // 其余文件不受影响
+        assertEquals(MemoryFile.MAX_MEMORY_BYTES, MemoryFile.limitBytesOf("/topics/food.md", roleplay = true))
+        assertEquals(MemoryFile.MAX_BYTES, MemoryFile.limitBytesOf("/diary/story-0001.md", roleplay = true))
+        // 日常模式照旧
+        assertEquals(MemoryFile.MAX_MEMORY_BYTES, MemoryFile.limitBytesOf("/profile.md"))
+        assertEquals(MemoryFile.MAX_MEMORY_BYTES, MemoryFile.limitBytesOf("/preferences.md"))
+    }
+
+    @Test
     fun `diaries sort right after the pinned files and before topics`() {
         val groups = listOf(
             file("/topics/food.md"),

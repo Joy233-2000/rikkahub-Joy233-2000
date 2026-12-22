@@ -2051,4 +2051,20 @@
   <string name="chat_message_story_search_none">—</string>
   <string name="chat_message_story_search_no_hits">Фрагментов за пределами контекста не найдено</string>
   <string name="chat_message_story_search_missed">Отсеяно: без оценки %1$d · за лимитом %2$d · уже в контексте %3$d</string>
+  <string name="assistant_page_memory_timeline_title">Хронология сюжета</string>
+  <string name="assistant_page_memory_timeline_jump">Перейти к story-… (например, story-0006)</string>
+  <string name="assistant_page_memory_timeline_jump_missing">Блока story с таким номером нет</string>
+  <string name="assistant_page_memory_timeline_range">%1$s – %2$s · блоков: %3$d</string>
+  <string name="assistant_page_memory_timeline_summary">Сводка</string>
+  <string name="assistant_page_memory_timeline_digest">Выжимка</string>
+  <string name="assistant_page_memory_timeline_pending">В ожидании</string>
+  <string name="assistant_page_memory_timeline_digest_count">Выжимок: %1$d</string>
+  <string name="assistant_page_memory_timeline_no_digest">Выжимки нет</string>
+  <string name="assistant_page_memory_timeline_summary_missing">Сводка удалена</string>
+  <string name="assistant_page_memory_delete_summary">Удалить сводку</string>
+  <string name="assistant_page_memory_delete_digest">Удалить выжимку</string>
+  <string name="assistant_page_memory_recap_title">Предыстория</string>
+  <string name="assistant_page_memory_recap_hint">Всегда вставляется целиком · не переписывается</string>
+  <string name="assistant_page_memory_recap_covers">Охватывает %1$s – %2$s</string>
+  <string name="assistant_page_memory_recap_range">%1$s – %2$s · фрагментов: %3$d</string>
 </resources>
