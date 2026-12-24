@@ -21,7 +21,12 @@ import me.rerere.rikkahub.data.ai.MemorySnapshot
 import me.rerere.rikkahub.data.ai.MemorySnapshotStore
 import me.rerere.rikkahub.data.ai.OnnxEmbedder
 import me.rerere.rikkahub.data.ai.RecallVectorStore
+import me.rerere.rikkahub.data.ai.StoryPassage
+import me.rerere.rikkahub.data.ai.StoryVectorStore
+import me.rerere.rikkahub.data.ai.allStoryPassages
 import me.rerere.rikkahub.data.ai.ensureRoleplayUserFiles
+import me.rerere.rikkahub.data.ai.tools.STORY_MEMORY_SEARCH_LIMIT
+import me.rerere.rikkahub.data.ai.tools.rankStoryPassages
 import me.rerere.rikkahub.data.datastore.Settings
 import me.rerere.rikkahub.data.datastore.SettingsStore
 import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
@@ -47,6 +52,7 @@ class AssistantDetailVM(
     private val memorySnapshotStore: MemorySnapshotStore,
     private val onnxEmbedder: OnnxEmbedder,
     private val recallVectorStore: RecallVectorStore,
+    private val storyVectorStore: StoryVectorStore,
     private val filesManager: FilesManager,
     private val skillManager: SkillManager,
     private val workspaceRepository: WorkspaceRepository,
@@ -240,6 +246,27 @@ class AssistantDetailVM(
 
     /** 当前助手读写的记忆库 */
     val memoryId: String get() = memoryIdOf(assistant.value)
+
+    /**
+     * 记忆页搜索框：在全部剧情梗概段落里找和 [query] 最相关的几条。
+     *
+     * 打分复用 RP 模型 story_search 的同一套（关键词 + 向量，向量开关开着且索引可用时），
+     * 但不像工具那样跳过上下文里已有的段落——用户就是想翻任何一段。
+     * 向量没就绪或失败时自动退回纯关键词，不抛出。
+     */
+    suspend fun searchStory(query: String): List<StoryPassage> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val id = memoryId
+        val passages = memoryRepository.getFiles(id).allStoryPassages()
+        if (passages.isEmpty()) return emptyList()
+        val cosines = if (settingsStore.settingsFlow.value.vectorRecallEnabled) {
+            runCatching { storyVectorStore.cosines(id, q, passages.map { it.text }) }.getOrNull()
+        } else {
+            null
+        }
+        return rankStoryPassages(passages, q, cosines, STORY_MEMORY_SEARCH_LIMIT)
+    }
 
     /** 整理所有待整理的对话，并把整个记忆库清理一遍 */
     fun organizeMemory() {

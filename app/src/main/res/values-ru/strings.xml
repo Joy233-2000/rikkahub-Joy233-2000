@@ -2052,7 +2052,8 @@
   <string name="chat_message_story_search_no_hits">Фрагментов за пределами контекста не найдено</string>
   <string name="chat_message_story_search_missed">Отсеяно: без оценки %1$d · за лимитом %2$d · уже в контексте %3$d</string>
   <string name="assistant_page_memory_timeline_title">Хронология сюжета</string>
-  <string name="assistant_page_memory_timeline_jump">Перейти к story-… (например, story-0006)</string>
+  <string name="assistant_page_memory_timeline_search">Поиск по сюжету: имя, место, событие или реплика</string>
+  <string name="assistant_page_memory_timeline_search_empty">Подходящих фрагментов сюжета не найдено</string>
   <string name="assistant_page_memory_timeline_jump_missing">Блока story с таким номером нет</string>
   <string name="assistant_page_memory_timeline_range">%1$s – %2$s · блоков: %3$d</string>
   <string name="assistant_page_memory_timeline_summary">Сводка</string>

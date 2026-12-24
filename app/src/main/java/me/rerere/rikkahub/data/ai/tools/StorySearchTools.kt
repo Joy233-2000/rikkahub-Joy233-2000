@@ -36,6 +36,9 @@ private const val MAX_QUERIES = 5
 private const val MAX_READ_IDS = 20
 private const val MAX_READ_BLOCKS = 4
 
+/** 记忆页搜索框一次展示几条命中 */
+internal const val STORY_MEMORY_SEARCH_LIMIT = 8
+
 /**
  * 剧情模式主对话的全部记忆工具：只有只读的搜索和按编号/整块读取。
  *

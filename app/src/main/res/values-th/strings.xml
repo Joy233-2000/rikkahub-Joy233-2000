@@ -1998,7 +1998,8 @@
   <string name="chat_message_story_search_no_hits">ไม่พบย่อหน้านอกบริบท</string>
   <string name="chat_message_story_search_missed">คัดออก: คะแนน 0 %1$d ย่อหน้า · เกินจำนวนที่เลือก %2$d ย่อหน้า · อยู่ในบริบทแล้ว %3$d ย่อหน้า</string>
   <string name="assistant_page_memory_timeline_title">ไทม์ไลน์เรื่อง</string>
-  <string name="assistant_page_memory_timeline_jump">ไปที่ story-… (เช่น story-0006)</string>
+  <string name="assistant_page_memory_timeline_search">ค้นหาเรื่องราว: ชื่อ สถานที่ เหตุการณ์ หรือคำพูด</string>
+  <string name="assistant_page_memory_timeline_search_empty">ไม่พบเนื้อเรื่องที่เกี่ยวข้อง</string>
   <string name="assistant_page_memory_timeline_jump_missing">ไม่พบบล็อก story หมายเลขนั้น</string>
   <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d บล็อก</string>
   <string name="assistant_page_memory_timeline_summary">สรุป</string>

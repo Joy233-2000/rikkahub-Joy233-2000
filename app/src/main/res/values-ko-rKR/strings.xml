@@ -2052,7 +2052,8 @@ mDNS 주소: .local 호스트네임을 사용하며, IP를 몰라도 같은 네�
   <string name="chat_message_story_search_no_hits">컨텍스트 밖의 단락을 찾지 못했습니다</string>
   <string name="chat_message_story_search_missed">미선택: 점수 0 %1$d개 · 개수 초과 %2$d개 · 컨텍스트에 있음 %3$d개</string>
   <string name="assistant_page_memory_timeline_title">스토리 타임라인</string>
-  <string name="assistant_page_memory_timeline_jump">story-…로 이동 (예: story-0006)</string>
+  <string name="assistant_page_memory_timeline_search">스토리 검색: 인물, 장소, 사건, 그때 한 말</string>
+  <string name="assistant_page_memory_timeline_search_empty">관련된 스토리를 찾지 못했습니다</string>
   <string name="assistant_page_memory_timeline_jump_missing">해당 번호의 story 블록이 없습니다</string>
   <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d개 블록</string>
   <string name="assistant_page_memory_timeline_summary">요약</string>

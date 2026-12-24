@@ -2050,7 +2050,8 @@
   <string name="chat_message_story_search_no_hits">Keine Abschnitte außerhalb des Kontexts gefunden</string>
   <string name="chat_message_story_search_missed">Aussortiert: %1$d ohne Punktzahl · %2$d über dem Limit · %3$d bereits im Kontext</string>
   <string name="assistant_page_memory_timeline_title">Story-Zeitleiste</string>
-  <string name="assistant_page_memory_timeline_jump">Zu story-… springen (z. B. story-0006)</string>
+  <string name="assistant_page_memory_timeline_search">Story durchsuchen: Name, Ort, Ereignis oder ein Satz</string>
+  <string name="assistant_page_memory_timeline_search_empty">Keine passende Story gefunden</string>
   <string name="assistant_page_memory_timeline_jump_missing">Kein Story-Block mit dieser Nummer</string>
   <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d Blöcke</string>
   <string name="assistant_page_memory_timeline_summary">Zusammenfassung</string>

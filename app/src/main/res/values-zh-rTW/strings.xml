@@ -2077,7 +2077,8 @@
   <string name="chat_message_story_search_no_hits">沒有找到上下文之外的段落</string>
   <string name="chat_message_story_search_missed">未入選：0 分 %1$d 段 · 超出入選條數 %2$d 段 · 上文已有 %3$d 段</string>
   <string name="assistant_page_memory_timeline_title">劇情時間線</string>
-  <string name="assistant_page_memory_timeline_jump">跳到 story-…（如 story-0006）</string>
+  <string name="assistant_page_memory_timeline_search">搜尋劇情：人名、地點、事件或當時說過的話</string>
+  <string name="assistant_page_memory_timeline_search_empty">沒有找到相關劇情</string>
   <string name="assistant_page_memory_timeline_jump_missing">沒有找到這個 story 編號</string>
   <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d 塊</string>
   <string name="assistant_page_memory_timeline_summary">總結</string>

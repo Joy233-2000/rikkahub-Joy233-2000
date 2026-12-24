@@ -5,6 +5,8 @@ import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.repository.MemoryRepository
 import me.rerere.rikkahub.data.ai.InjectedBlock
 import me.rerere.rikkahub.data.ai.RECALL_PATH
+import me.rerere.rikkahub.data.ai.StoryDigestEntry
+import me.rerere.rikkahub.data.ai.StoryRecap
 import me.rerere.rikkahub.data.ai.allStoryRecaps
 import me.rerere.rikkahub.data.ai.blocksToInject
 import me.rerere.rikkahub.data.ai.roleplayInjectedSummaries
@@ -492,6 +494,29 @@ profile 和 preferences 已经在上面全文，不需要查。它们是玩家�
  * 顺序按「越靠后越容易变」排：两个长期文件在最前，梗概每次做梦后会变，
  * 整篇总结每次压缩后会变，放在最后，系统提示词的缓存断点最晚。
  */
+/**
+ * 梗概列表注入时的正文（不含 `<digest>` 外壳）：同一篇总结切出的条目挨在一起，
+ * 每组标一次原文所在的文件。模型要知道「这条梗概的原文在哪」才用得上行尾的编号。
+ *
+ * 提示词注入和记忆页的注入统计共用这一份，免得卡片上的 token 和真正发出去的内容对不上。
+ */
+internal fun renderStoryDigestList(entries: List<StoryDigestEntry>): String = buildString {
+    entries.groupBy { it.block }.forEach { (block, blockEntries) ->
+        appendLine("· ${MemoryFile.blockPathOf(block)}")
+        blockEntries.forEach { entry ->
+            appendLine("  - ${entry.digest}  ↳ ${entry.id}")
+        }
+    }
+}
+
+/** 前情提要注入时的正文：每段后留一个空行；提示词和记忆页的注入统计共用 */
+internal fun renderStoryRecapList(recaps: List<StoryRecap>): String = buildString {
+    recaps.forEach {
+        appendLine(it.text.trim())
+        appendLine()
+    }
+}
+
 internal fun buildRoleplayMemoryPrompt(files: List<MemoryFile>): String = buildString {
     appendLine("<memory_system>")
     appendLine(ROLEPLAY_MEMORY_INTRO)
@@ -506,10 +531,7 @@ internal fun buildRoleplayMemoryPrompt(files: List<MemoryFile>): String = buildS
     if (recaps.isNotEmpty()) {
         appendLine()
         appendLine("<recap>")
-        recaps.forEach {
-            appendLine(it.text.trim())
-            appendLine()
-        }
+        append(renderStoryRecapList(recaps))
         append("</recap>")
         appendLine()
     }
@@ -520,14 +542,7 @@ internal fun buildRoleplayMemoryPrompt(files: List<MemoryFile>): String = buildS
     if (digestEntries.isNotEmpty()) {
         appendLine()
         appendLine("<digest>")
-        // 按块分组：同一篇总结切出的条目挨在一起，每组标一次原文所在的文件。
-        // 模型要知道「这条梗概的原文在哪」才用得上行尾的编号——否则编号只是个死字符串
-        digestEntries.groupBy { it.block }.forEach { (block, entries) ->
-            appendLine("· ${MemoryFile.blockPathOf(block)}")
-            entries.forEach { entry ->
-                appendLine("  - ${entry.digest}  ↳ ${entry.id}")
-            }
-        }
+        append(renderStoryDigestList(digestEntries))
         append("</digest>")
         appendLine()
     }

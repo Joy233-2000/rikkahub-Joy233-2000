@@ -89,12 +89,17 @@ class StoryTimelineTest {
     }
 
     @Test
-    fun `jump input accepts a number, a block name or a path`() {
-        assertEquals(6, parseStoryJumpSequence("6"))
-        assertEquals(7, parseStoryJumpSequence(" story-0007 "))
-        assertEquals(9, parseStoryJumpSequence("/diary/story-0009.md"))
-        assertNull(parseStoryJumpSequence("story"))
-        assertNull(parseStoryJumpSequence("story-0000"))
-        assertNull(parseStoryJumpSequence(""))
+    fun `a block reference accepts a bare number, a block name or a path`() {
+        assertEquals(6, parseStoryBlockReference("6"))
+        assertEquals(7, parseStoryBlockReference(" story-0007 "))
+        assertEquals(9, parseStoryBlockReference("/diary/story-0009.md"))
+        assertEquals(12, parseStoryBlockReference("STORY-0012"))
+        assertNull(parseStoryBlockReference("story"))
+        assertNull(parseStoryBlockReference("story-0000"))
+        assertNull(parseStoryBlockReference(""))
+        // 夹着别的字就不算编号，交给关键词搜索，不能因为句子里有个数字就跳走
+        assertNull(parseStoryBlockReference("药铺 2"))
+        assertNull(parseStoryBlockReference("第 6 章"))
+        assertNull(parseStoryBlockReference("story-0006 药铺"))
     }
 }

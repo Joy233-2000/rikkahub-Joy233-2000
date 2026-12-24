@@ -152,7 +152,16 @@ class MemoryConsolidator(
             val assistants = settingsStore.awaitLoaded().assistants
                 .filter { it.enableMemory && it.memoryId == memoryId }
             if (assistants.isEmpty()) return@withContext emptyList()
-            val byConversation = pendingBlocksOf(memoryId).groupBy { it.conversationId ?: "" }
+            val pendingBlocks = pendingBlocksOf(memoryId)
+            if (pendingBlocks.isEmpty()) return@withContext emptyList()
+            // 剧情模式只按待整理块走：整理只读块里的总结，不回原对话，所以不要求对话还在、
+            // 覆盖区间里还数得到用户发言。删过消息的块照样该被消化，不能被这些条件悄悄筛掉
+            if (assistants.all { it.roleplayMode }) {
+                val automatic = assistants.any { it.autoConsolidateMemory }
+                return@withContext storyPendingItems(memoryId, pendingBlocks, automatic)
+                    .take(MAX_CONVERSATIONS_PER_RUN * 2)
+            }
+            val byConversation = pendingBlocks.groupBy { it.conversationId ?: "" }
             val found = mutableListOf<PendingMemoryConversation>()
             for ((conversationId, blocks) in byConversation) {
                 if (found.size >= MAX_CONVERSATIONS_PER_RUN * 2) break
@@ -208,7 +217,7 @@ class MemoryConsolidator(
         // 剧情记忆走另一条管线：压缩块按场景段切 → 每段一条梗概 → 未固化梗概超窗口预算时固化成前情提要。
         // 日常那套的产物是 recall 条目和 topics 文件，剧情模式下这两样都不注入，写了也用不上
         if (assistants.all { it.roleplayMode }) {
-            return consolidateStory(memoryId, settings, assistants, files, blocks, fullReview, conversationIds)
+            return consolidateStory(memoryId, settings, assistants, files, blocks, fullReview)
         }
         // 只做这一轮点到名的对话：关了自动整理的助手，它的块不该被别人的整理顺手消化掉。
         // 手动整理传的是全集，所以这条对「立即做梦」不设限
@@ -358,9 +367,9 @@ class MemoryConsolidator(
         initialFiles: List<MemoryFile>,
         blocks: List<MemoryBlock>,
         fullReview: Boolean,
-        conversationIds: Set<Uuid>,
     ): MemoryConsolidationRun? {
-        val pending = blocks.pendingBlocks().selectForRun(conversationIds, MAX_STORY_BLOCKS_PER_RUN)
+        // 只按待整理块走：不再看块归属的对话，所以对话被删、区间里数不到用户发言的块也能消化
+        val pending = blocks.pendingBlocks().take(MAX_STORY_BLOCKS_PER_RUN)
         val recapReady = initialFiles.storyRecapBatch().isNotEmpty()
         // 没有新块、也没有要固化的梗概：什么都不做
         if (pending.isEmpty() && !recapReady) return null
@@ -879,6 +888,33 @@ internal fun List<MemoryBlock>.selectForRun(
     val id = block.conversationId?.let { runCatching { Uuid.parse(it) }.getOrNull() }
     id != null && id in conversationIds
 }.take(limit)
+
+/**
+ * 剧情库的待整理条目：只按待整理块分组，不查对话、不数用户轮次。
+ *
+ * 剧情整理只读块里的总结，不回原对话，所以「对话还在不在、区间里还数得到用户发言」
+ * 这些日常模式的门槛对它没有意义。块的来源对话读不出来（字段缺失或损坏）时统一落进
+ * 同一个 key，仍然能进整理名单，不会因为归属不明被悄悄漏掉。
+ */
+internal fun storyPendingItems(
+    memoryId: String,
+    blocks: List<MemoryBlock>,
+    automatic: Boolean,
+): List<PendingMemoryConversation> =
+    blocks.groupBy { block ->
+        block.conversationId?.let { runCatching { Uuid.parse(it) }.getOrNull() } ?: STORY_PENDING_KEY
+    }.map { (key, group) ->
+        PendingMemoryConversation(
+            conversationId = key,
+            memoryId = memoryId,
+            turns = 0,
+            blocks = group.size,
+            automatic = automatic,
+        )
+    }
+
+/** 来源对话读不出来的剧情块共用的占位 key，只用来在调度器里占位，不会被当成真实对话 */
+private val STORY_PENDING_KEY: Uuid = Uuid.parse("00000000-0000-0000-0000-000000000000")
 
 /** 助手自己的角色设定；没开「带角色整理」或提示词是空的都返回 null */
 private fun Assistant.personaOrNull(): String? =

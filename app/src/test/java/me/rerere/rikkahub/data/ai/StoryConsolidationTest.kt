@@ -112,6 +112,19 @@ class StoryConsolidationTest {
     }
 
     @Test
+    fun `the recap prompt organizes by events and drops states that go stale`() {
+        // 按事情本身重新组织，可以合并零碎条目分段讲，但先后顺序不能乱
+        assertTrue(STORY_RECAP_PROMPT.contains("按事件的来龙去脉重新组织"))
+        assertTrue(STORY_RECAP_PROMPT.contains("可以分成几个自然段"))
+        assertTrue(STORY_RECAP_PROMPT.contains("先后不能颠倒"))
+        assertFalse(STORY_RECAP_PROMPT.contains("按时间顺序写"))
+        // 会过期的状态不写：悬而未决、谁还不知道什么
+        assertTrue(STORY_RECAP_PROMPT.contains("不要写「还悬着什么」"))
+        assertFalse(STORY_RECAP_PROMPT.contains("没有了结的写清"))
+        assertFalse(STORY_RECAP_PROMPT.contains("尚未知晓"))
+    }
+
+    @Test
     fun `recap input carries ids and digests without real dates`() {
         val input = buildRecapInput(
             listOf(
@@ -140,5 +153,29 @@ class StoryConsolidationTest {
         assertTrue(rollbackAllowedFor(listOf(Assistant())))
         // 混合库仍按日常管线走，会改长期文件，保留回滚
         assertTrue(rollbackAllowedFor(listOf(Assistant(roleplayMode = true), Assistant())))
+    }
+
+    @Test
+    fun `story pending items are grouped from blocks without checking the conversation`() {
+        val id = "11111111-2222-3333-4444-555555555555"
+        fun block(name: String, conversation: String?) = MemoryBlock(
+            path = "/diary/$name.md",
+            name = name,
+            status = MemoryBlock.Status.PENDING,
+            conversationId = conversation,
+            fromMs = 1L,
+            toMs = 2L,
+            summary = "## 经过\n\n正文。",
+        )
+        // story-0008 的来源对话字段读不出来：以前会被当成没有可整理的对话而悄悄漏掉
+        val items = storyPendingItems(
+            memoryId = "mem",
+            blocks = listOf(block("story-0008", null), block("story-0009", id), block("story-0010", id)),
+            automatic = true,
+        )
+        assertEquals(3, items.sumOf { it.blocks })
+        assertEquals(setOf(1, 2), items.map { it.blocks }.toSet())
+        assertEquals(0, items.sumOf { it.turns })
+        assertTrue(items.all { it.automatic && it.memoryId == "mem" })
     }
 }

@@ -18,6 +18,7 @@ import me.rerere.rikkahub.data.ai.StorySearchTraceRecorder
 import me.rerere.rikkahub.data.ai.allStoryPassages
 import me.rerere.rikkahub.data.ai.composeStoryDigest
 import me.rerere.rikkahub.data.ai.composeStoryRecap
+import me.rerere.rikkahub.data.ai.digestPathOf
 import me.rerere.rikkahub.data.ai.roleplayVisiblePassageIds
 import me.rerere.rikkahub.data.repository.FakeMemoryDAO
 import me.rerere.rikkahub.data.repository.MemoryRepository
@@ -241,6 +242,23 @@ class StorySearchTest {
         val emptyJson = Json.parseToJsonElement((visibleOnly.single() as UIMessagePart.Text).text).jsonObject
         assertTrue(emptyJson.getValue("results").jsonArray.isEmpty())
         assertTrue(emptyJson.getValue("note").jsonPrimitive.content.contains("already in your context"))
+    }
+
+    @Test
+    fun `the memory page search looks at every passage, including the ones already in context`() = runBlocking {
+        val repository = MemoryRepository(FakeMemoryDAO())
+        seedSearchableStory(repository)
+        val passages = repository.getFiles("assistant").allStoryPassages()
+
+        // 工具会跳过 S-0003（梗概窗口里）和 S-0004（整篇注入块里），记忆页搜索不跳
+        val hits = rankStoryPassages(passages, "最新的事", limit = 8)
+
+        assertEquals("S-0004", hits.first().id)
+        assertEquals("story-0003", hits.first().block)
+        // 点结果直接打开这一块的梗概文件
+        assertEquals("/digest/story-0003.md", digestPathOf(hits.first().block))
+        // 已经出窗口、并被前情提要吸收的旧段落也在搜索范围里（梗概文件一直都在）
+        assertTrue(rankStoryPassages(passages, "雨夜相遇", limit = 8).any { it.id == "S-0001" })
     }
 
     @Test

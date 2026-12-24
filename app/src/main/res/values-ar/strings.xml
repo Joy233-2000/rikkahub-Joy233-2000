@@ -2050,7 +2050,8 @@
   <string name="chat_message_story_search_no_hits">لم تُعثر على مقاطع خارج السياق</string>
   <string name="chat_message_story_search_missed">مستبعد: %1$d بلا نقاط · %2$d فوق الحد · %3$d موجود في السياق</string>
   <string name="assistant_page_memory_timeline_title">الخط الزمني للقصة</string>
-  <string name="assistant_page_memory_timeline_jump">الانتقال إلى story-… (مثل story-0006)</string>
+  <string name="assistant_page_memory_timeline_search">ابحث في القصة: اسم أو مكان أو حدث أو عبارة قيلت</string>
+  <string name="assistant_page_memory_timeline_search_empty">لم يُعثر على أحداث ذات صلة</string>
   <string name="assistant_page_memory_timeline_jump_missing">لا يوجد مقطع story بهذا الرقم</string>
   <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d مقاطع</string>
   <string name="assistant_page_memory_timeline_summary">الملخص</string>

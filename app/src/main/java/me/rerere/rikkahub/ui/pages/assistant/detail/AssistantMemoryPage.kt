@@ -78,23 +78,30 @@ import me.rerere.rikkahub.data.ai.RECALL_PATH
 import me.rerere.rikkahub.data.ai.DIGEST_DIR
 import me.rerere.rikkahub.data.ai.RECAP_DIR
 import me.rerere.rikkahub.data.ai.RecapTimelineSegment
+import me.rerere.rikkahub.data.ai.StoryPassage
 import me.rerere.rikkahub.data.ai.StoryRecap
 import me.rerere.rikkahub.data.ai.StoryTimelineEntry
 import me.rerere.rikkahub.data.ai.StoryTimelineSegment
 import me.rerere.rikkahub.data.ai.blocksToInject
+import me.rerere.rikkahub.data.ai.allStoryRecaps
 import me.rerere.rikkahub.data.ai.digestIdOf
+import me.rerere.rikkahub.data.ai.digestPathOf
 import me.rerere.rikkahub.data.ai.estimateTokens
-import me.rerere.rikkahub.data.ai.parseStoryJumpSequence
+import me.rerere.rikkahub.data.ai.parseStoryBlockReference
+import me.rerere.rikkahub.data.ai.prompts.renderStoryDigestList
+import me.rerere.rikkahub.data.ai.prompts.renderStoryRecapList
 import me.rerere.rikkahub.data.ai.recapTimeline
 import me.rerere.rikkahub.data.ai.roleplayFullBlocks
 import me.rerere.rikkahub.data.ai.roleplayInjectedSummaries
 import me.rerere.rikkahub.data.ai.storyTimeline
 import me.rerere.rikkahub.data.ai.toStoryRecap
+import me.rerere.rikkahub.data.ai.unabsorbedStoryDigests
 import me.rerere.rikkahub.data.ai.OnnxEmbedder
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.MemoryFile
 import me.rerere.rikkahub.data.model.groupByDirectory
 import me.rerere.rikkahub.data.model.memoryTitleOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.rerere.rikkahub.ui.components.ai.ExtensionEmptyState
@@ -199,6 +206,7 @@ fun AssistantMemoryPage(id: String) {
                         onOrganizeMemory = { vm.organizeMemory() },
                         onRollbackMemory = { vm.rollbackMemory() },
                         onOpenMemory = { path -> navController.navigate(Screen.MemoryFile(vm.memoryId, path)) },
+                        onSearchStory = { query -> vm.searchStory(query) },
                         onDeleteMemory = { vm.deleteMemory(it) },
                         onTogglePinned = { vm.setMemoryPinned(it, !it.pinned) },
                         onOpenSettings = {
@@ -468,6 +476,8 @@ private fun MemoryFilesTab(
     onOrganizeMemory: () -> Unit,
     onRollbackMemory: () -> Unit,
     onOpenMemory: (path: String) -> Unit,
+    // 剧情搜索：复用 RP 检索工具那套打分，返回最相关的梗概段落
+    onSearchStory: suspend (String) -> List<StoryPassage>,
     onDeleteMemory: (MemoryFile) -> Unit,
     onTogglePinned: (MemoryFile) -> Unit,
     onOpenSettings: () -> Unit,
@@ -532,12 +542,10 @@ private fun MemoryFilesTab(
     LaunchedEffect(latestRecapKey) {
         if (latestRecapKey != null && latestRecapKey !in expandedRecapSegments) expandedRecapSegments.add(latestRecapKey)
     }
-    // 跳转定位：每个块有自己的定位器；输入编号后展开所在段、滚到那一行、短暂高亮
+    // 定位高亮：每个块有自己的定位器；展开所在段、滚到那一行、短暂高亮
     val entryRequesters = remember(timeline) {
         timeline.flatMap { it.entries }.associate { it.sequence to BringIntoViewRequester() }
     }
-    var jumpQuery by rememberSaveable { mutableStateOf("") }
-    var jumpError by remember { mutableStateOf(false) }
     var highlightSeq by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(highlightSeq) {
         if (highlightSeq != null) {
@@ -545,22 +553,50 @@ private fun MemoryFilesTab(
             highlightSeq = null
         }
     }
-    fun submitJump() {
-        val seq = parseStoryJumpSequence(jumpQuery)
-        val segment = seq?.let { target -> timeline.firstOrNull { segment -> segment.entries.any { it.sequence == target } } }
-        if (seq == null || segment == null) {
-            jumpError = true
-            return
+    // 搜索框：按剧情内容（人名、地点、事件、原话）找梗概段落；
+    // 纯块编号（6 / story-0006）仍然直接定位，不拿去当关键词搜
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var searchHits by remember { mutableStateOf<List<StoryPassage>>(emptyList()) }
+    var searchDone by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
+    var missingBlock by remember { mutableStateOf(false) }
+    val referenceSeq = remember(searchQuery) { parseStoryBlockReference(searchQuery) }
+    LaunchedEffect(searchQuery, memories, roleplay) {
+        if (!roleplay || searchQuery.isBlank() || referenceSeq != null) {
+            searchHits = emptyList()
+            searchDone = false
+            searching = false
+            return@LaunchedEffect
         }
+        // 停一下再搜，免得每敲一个字都算一遍向量
+        delay(300)
+        searching = true
+        val hits = try {
+            onSearchStory(searchQuery)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+        searchHits = hits
+        searchDone = true
+        searching = false
+    }
+    fun locateBlock(seq: Int): Boolean {
+        val segment = timeline.firstOrNull { segment -> segment.entries.any { it.sequence == seq } } ?: return false
         if (segment.key !in expandedSegments) expandedSegments.add(segment.key)
         highlightSeq = seq
-        jumpError = false
-        jumpQuery = ""
         scope.launch {
             // 等展开后的布局落定再滚
             delay(100)
             entryRequesters[seq]?.bringIntoView()
         }
+        return true
+    }
+    fun submitSearch() {
+        // 关键词查询在停下来时已经搜过了；回车只用来触发表编号的直接定位
+        val seq = referenceSeq ?: return
+        missingBlock = !locateBlock(seq)
     }
 
     // 空列表不滚动，占位才能在剩余空间里居中
@@ -621,15 +657,24 @@ private fun MemoryFilesTab(
         }
 
         if (roleplay && timeline.isNotEmpty()) {
-            StoryTimelineJumpField(
-                query = jumpQuery,
+            StorySearchField(
+                query = searchQuery,
+                searching = searching,
+                missingBlock = missingBlock,
                 onQueryChange = {
-                    jumpQuery = it
-                    jumpError = false
+                    searchQuery = it
+                    missingBlock = false
+                    searchDone = false
+                    searchHits = emptyList()
                 },
-                error = jumpError,
-                onSubmit = { submitJump() },
+                onSubmit = { submitSearch() },
             )
+            if (referenceSeq == null && searchQuery.isNotBlank() && searchDone) {
+                StorySearchResultList(
+                    hits = searchHits,
+                    onOpenDigest = onOpenMemory,
+                )
+            }
             StoryTimelineSection(
                 segments = timeline,
                 expandedKeys = expandedSegments,
@@ -855,12 +900,16 @@ private fun MemoryFilesTab(
     )
 }
 
-/** 跳到某一块：输入编号或块名，确认后展开所在段并定位高亮 */
+/**
+ * 剧情搜索框：按人名、地点、事件或原话找梗概；
+ * 输入纯块编号（6 / story-0006）并确认时直接定位到那一块。
+ */
 @Composable
-private fun StoryTimelineJumpField(
+private fun StorySearchField(
     query: String,
+    searching: Boolean,
+    missingBlock: Boolean,
     onQueryChange: (String) -> Unit,
-    error: Boolean,
     onSubmit: () -> Unit,
 ) {
     OutlinedTextField(
@@ -868,15 +917,22 @@ private fun StoryTimelineJumpField(
         onValueChange = onQueryChange,
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
-        isError = error,
+        isError = missingBlock,
         textStyle = MaterialTheme.typography.bodyMedium,
         placeholder = {
             Text(
-                text = stringResource(R.string.assistant_page_memory_timeline_jump),
+                text = stringResource(R.string.assistant_page_memory_timeline_search),
                 style = MaterialTheme.typography.bodyMedium,
             )
         },
-        supportingText = if (error) {
+        trailingIcon = if (searching) {
+            {
+                ContainedLoadingIndicator(modifier = Modifier.size(18.dp))
+            }
+        } else {
+            null
+        },
+        supportingText = if (missingBlock) {
             {
                 Text(
                     text = stringResource(R.string.assistant_page_memory_timeline_jump_missing),
@@ -886,9 +942,50 @@ private fun StoryTimelineJumpField(
         } else {
             null
         },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-        keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
     )
+}
+
+/**
+ * 搜索结果：每条是一段梗概（块名 + S 编号 + 梗概），点一下直接打开它所属块的梗概文件。
+ */
+@Composable
+private fun StorySearchResultList(
+    hits: List<StoryPassage>,
+    onOpenDigest: (String) -> Unit,
+) {
+    if (hits.isEmpty()) {
+        Text(
+            text = stringResource(R.string.assistant_page_memory_timeline_search_empty),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        return
+    }
+    CardGroup {
+        hits.forEach { hit ->
+            item(
+                onClick = { onOpenDigest(digestPathOf(hit.block)) },
+                overlineContent = {
+                    Text(
+                        text = "${hit.block} · ${hit.id}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                },
+                headlineContent = {
+                    Text(
+                        text = hit.digest,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+    }
 }
 
 /**
@@ -1353,12 +1450,31 @@ private fun injectionSummary(memories: List<MemoryFile>, roleplay: Boolean): Str
             stringResource(R.string.assistant_page_memory_injection_digested, it)
         },
     ).joinToString(" · ")
+    val totalTokens = remember(memories, roleplay, injected) {
+        if (roleplay) roleplayInjectionTokens(memories) else injected.sumOf { estimateTokens(it.second) }
+    }
     return stringResource(
         R.string.assistant_page_memory_injection,
         counts,
         labels,
-        injected.sumOf { estimateTokens(it.second) },
+        totalTokens,
     )
+}
+
+/**
+ * 注入卡片的 token 数：日常助手只算压缩块；剧情助手加上梗概列表和前情提要（都是总结产物），
+ * 但不含 profile / preferences——那是玩家自己写的设定，长度用户心里有数。
+ * 和提示词用同一份渲染正文来估算，卡片上的数和模型实际收到的对得上。
+ */
+internal fun roleplayInjectionTokens(memories: List<MemoryFile>): Int {
+    val summaries = memories.roleplayInjectedSummaries().sumOf { estimateTokens(it.second) }
+    val digests = memories.unabsorbedStoryDigests().let { entries ->
+        if (entries.isEmpty()) 0 else estimateTokens(renderStoryDigestList(entries))
+    }
+    val recaps = memories.allStoryRecaps().let { recaps ->
+        if (recaps.isEmpty()) 0 else estimateTokens(renderStoryRecapList(recaps))
+    }
+    return summaries + digests + recaps
 }
 
 /**

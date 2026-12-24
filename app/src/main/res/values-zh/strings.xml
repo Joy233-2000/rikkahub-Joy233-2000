@@ -2093,7 +2093,8 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="setting_provider_page_remove_provider_override">移除提供商重写</string>
   <string name="error_card_copy_message">复制错误消息</string>
   <string name="assistant_page_memory_timeline_title">剧情时间线</string>
-  <string name="assistant_page_memory_timeline_jump">跳到 story-…（如 story-0006）</string>
+  <string name="assistant_page_memory_timeline_search">搜索剧情：人名、地点、事件或当时说过的话</string>
+  <string name="assistant_page_memory_timeline_search_empty">没有找到相关剧情</string>
   <string name="assistant_page_memory_timeline_jump_missing">没有找到这个 story 编号</string>
   <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d 块</string>
   <string name="assistant_page_memory_timeline_summary">总结</string>

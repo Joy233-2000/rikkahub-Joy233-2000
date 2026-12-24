@@ -2090,7 +2090,8 @@
   <string name="setting_provider_page_remove_provider_override">Remove provider override</string>
   <string name="error_card_copy_message">Copy error message</string>
   <string name="assistant_page_memory_timeline_title">Story timeline</string>
-  <string name="assistant_page_memory_timeline_jump">Jump to story-… (e.g. story-0006)</string>
+  <string name="assistant_page_memory_timeline_search">Search the story: a name, place, event or a line</string>
+  <string name="assistant_page_memory_timeline_search_empty">No matching story found</string>
   <string name="assistant_page_memory_timeline_jump_missing">No story block with that number</string>
   <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d blocks</string>
   <string name="assistant_page_memory_timeline_summary">Summary</string>

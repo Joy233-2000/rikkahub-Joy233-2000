@@ -2052,7 +2052,8 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="chat_message_story_search_no_hits">文脈外の段落は見つかりませんでした</string>
   <string name="chat_message_story_search_missed">未採用：スコア 0 が %1$d 段落 · 件数超え %2$d 段落 · 文脈に既出 %3$d 段落</string>
   <string name="assistant_page_memory_timeline_title">ストーリータイムライン</string>
-  <string name="assistant_page_memory_timeline_jump">story-… へ移動（例: story-0006）</string>
+  <string name="assistant_page_memory_timeline_search">ストーリーを検索：人名・場所・出来事・その時の言葉</string>
+  <string name="assistant_page_memory_timeline_search_empty">関連するストーリーが見つかりません</string>
   <string name="assistant_page_memory_timeline_jump_missing">その番号の story ブロックはありません</string>
   <string name="assistant_page_memory_timeline_range">%1$s – %2$s · %3$d ブロック</string>
   <string name="assistant_page_memory_timeline_summary">まとめ</string>

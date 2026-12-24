@@ -96,6 +96,16 @@ internal fun List<MemoryFile>.recapTimeline(
             )
         }
 
-/** 从「6 / story-0006 / /diary/story-0006.md」里取出块序号；认不出返回 null */
-internal fun parseStoryJumpSequence(raw: String): Int? =
-    Regex("\\d+").find(raw.trim())?.value?.toIntOrNull()?.takeIf { it > 0 }
+/**
+ * 输入是不是一个「就是想知道第几块」的块编号：`6`、`story-0006`、`/diary/story-0006.md`。
+ *
+ * 要整串都对上才算——搜索框里输入「药铺 2」不能把 2 当成块号跳走。
+ * 认不出就返回 null，交给搜索去按剧情内容找。
+ */
+internal fun parseStoryBlockReference(raw: String): Int? {
+    val text = raw.trim()
+    val match = Regex("^(?:(?:/diary/)?story-(\\d+)(?:\\.md)?|(\\d+))$", RegexOption.IGNORE_CASE)
+        .matchEntire(text) ?: return null
+    val digits = match.groupValues[1].ifEmpty { match.groupValues[2] }
+    return digits.toIntOrNull()?.takeIf { it > 0 }
+}
