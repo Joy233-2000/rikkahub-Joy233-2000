@@ -292,6 +292,15 @@
   <string name="chat_page_export_format">Export Format</string>
   <string name="chat_page_export_image">Export as Image</string>
   <string name="chat_page_export_image_desc">Export conversation as PNG image</string>
+  <string name="chat_page_export_mobile">Mobile reading layout</string>
+  <string name="chat_page_export_mobile_desc">Fits phone screens, splits long chats into multiple pages, and shows each reply\'s model and provider. Saves to the gallery.</string>
+  <string name="chat_page_export_gallery_saved">Saved %1$d image(s) to gallery</string>
+  <string name="chat_page_export_storage_permission">Storage permission is required to save images</string>
+  <string name="chat_page_export_redact">Redact before export</string>
+  <string name="chat_page_export_redact_desc">Replace names, nicknames and pet names with placeholders before exporting (e.g. char name → {{char}}). The original chat is not changed.</string>
+  <string name="chat_page_export_redact_from">Replace</string>
+  <string name="chat_page_export_redact_to">With</string>
+  <string name="chat_page_export_redact_add">Add a rule</string>
   <string name="chat_page_export_include_reasoning">Export Reasoning</string>
   <string name="chat_page_export_image_expand_reasoning">Expand Reasoning</string>
   <string name="chat_page_export_markdown">Markdown</string>

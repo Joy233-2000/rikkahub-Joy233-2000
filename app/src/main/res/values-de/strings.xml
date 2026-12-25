@@ -277,6 +277,15 @@
   <string name="chat_page_export_format">Exportformat</string>
   <string name="chat_page_export_image">Als Bild exportieren</string>
   <string name="chat_page_export_image_desc">Unterhaltung als PNG-Bild exportieren</string>
+  <string name="chat_page_export_mobile">Mobile-Ansicht</string>
+  <string name="chat_page_export_mobile_desc">Passt sich an Handy-Bildschirme an, teilt lange Chats in mehrere Seiten und zeigt bei jeder Antwort Modell und Anbieter. Wird in der Galerie gespeichert.</string>
+  <string name="chat_page_export_gallery_saved">%1$d Bild(er) in der Galerie gespeichert</string>
+  <string name="chat_page_export_storage_permission">Zum Speichern von Bildern ist die Speicherberechtigung erforderlich</string>
+  <string name="chat_page_export_redact">Vor dem Export anonymisieren</string>
+  <string name="chat_page_export_redact_desc">Namen, Spitznamen und Kosenamen vor dem Export durch Platzhalter ersetzen (z. B. Charaktername → {{char}}). Der ursprüngliche Chat bleibt unverändert.</string>
+  <string name="chat_page_export_redact_from">Ersetzen</string>
+  <string name="chat_page_export_redact_to">Durch</string>
+  <string name="chat_page_export_redact_add">Regel hinzufügen</string>
   <string name="chat_page_export_include_reasoning">Reasoning exportieren</string>
   <string name="avatar_reset">Zurücksetzen</string>
   <string name="avatar_url_confirm">Bestätigen</string>

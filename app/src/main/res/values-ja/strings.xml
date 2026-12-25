@@ -275,6 +275,15 @@
   <string name="chat_page_export_format">エクスポート形式</string>
   <string name="chat_page_export_image">画像としてエクスポート</string>
   <string name="chat_page_export_image_desc">会話をPNG画像としてエクスポート</string>
+  <string name="chat_page_export_mobile">スマホ向けレイアウト</string>
+  <string name="chat_page_export_mobile_desc">スマホの画面幅に合わせてレイアウトし、長文は複数ページに自動分割。各返信にモデルとプロバイダーを表示します。保存時はギャラリーに保存されます。</string>
+  <string name="chat_page_export_gallery_saved">%1$d 枚の画像をギャラリーに保存しました</string>
+  <string name="chat_page_export_storage_permission">画像を保存するにはストレージ権限が必要です</string>
+  <string name="chat_page_export_redact">エクスポート前に匿名化</string>
+  <string name="chat_page_export_redact_desc">エクスポート前に名前・ニックネーム・愛称などをプレースホルダーへ置換します（例：キャラ名 → {{char}}）。元の会話は変更されません。</string>
+  <string name="chat_page_export_redact_from">元の文字列</string>
+  <string name="chat_page_export_redact_to">置換後</string>
+  <string name="chat_page_export_redact_add">ルールを追加</string>
   <string name="chat_page_export_image_expand_reasoning">思考過程を展開</string>
   <string name="chat_page_export_markdown">Markdown</string>
   <string name="chat_page_export_markdown_desc">会話をmarkdownファイルとしてエクスポート</string>

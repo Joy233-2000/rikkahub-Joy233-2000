@@ -290,6 +290,15 @@
   <string name="chat_page_export_format">匯出格式</string>
   <string name="chat_page_export_image">匯出為圖片</string>
   <string name="chat_page_export_image_desc">將對話匯出為PNG圖片</string>
+  <string name="chat_page_export_mobile">手機閱讀版</string>
+  <string name="chat_page_export_mobile_desc">依手機螢幕寬度排版，長文自動分頁成多張圖，每則回覆標註模型與供應商；儲存時存入相簿。</string>
+  <string name="chat_page_export_gallery_saved">已儲存 %1$d 張圖片到相簿</string>
+  <string name="chat_page_export_storage_permission">需要儲存權限才能儲存圖片</string>
+  <string name="chat_page_export_redact">匯出前脫敏</string>
+  <string name="chat_page_export_redact_desc">匯出前把名字、暱稱、愛稱等替換成佔位符（如角色名 → {{char}}），原對話不受影響。</string>
+  <string name="chat_page_export_redact_from">原文</string>
+  <string name="chat_page_export_redact_to">替換為</string>
+  <string name="chat_page_export_redact_add">新增一條</string>
   <string name="chat_page_export_image_expand_reasoning">展開思維過程</string>
   <string name="chat_page_export_markdown">Markdown</string>
   <string name="chat_page_export_markdown_desc">將對話匯出為markdown檔案</string>

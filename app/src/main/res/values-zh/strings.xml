@@ -292,6 +292,15 @@
   <string name="chat_page_export_format">导出格式</string>
   <string name="chat_page_export_image">导出为图片</string>
   <string name="chat_page_export_image_desc">将对话导出为PNG图片</string>
+  <string name="chat_page_export_mobile">手机阅读版</string>
+  <string name="chat_page_export_mobile_desc">按手机屏宽排版，长文自动分页成多张图，每条回复标注模型与供应商；保存时存入相册。</string>
+  <string name="chat_page_export_gallery_saved">已保存 %1$d 张图片到相册</string>
+  <string name="chat_page_export_storage_permission">需要存储权限才能保存图片</string>
+  <string name="chat_page_export_redact">导出前脱敏</string>
+  <string name="chat_page_export_redact_desc">导出前把名字、昵称、爱称等替换成占位符（如角色名 → {{char}}），原对话不受影响。</string>
+  <string name="chat_page_export_redact_from">原文</string>
+  <string name="chat_page_export_redact_to">替换为</string>
+  <string name="chat_page_export_redact_add">添加一条</string>
   <string name="chat_page_export_include_reasoning">导出思维过程</string>
   <string name="chat_page_export_image_expand_reasoning">展开思维过程</string>
   <string name="chat_page_export_markdown">Markdown</string>

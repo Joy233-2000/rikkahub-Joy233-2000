@@ -1,9 +1,13 @@
 package me.rerere.rikkahub.ui.pages.chat
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.RowScope
@@ -40,6 +44,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -50,9 +56,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
@@ -150,11 +158,23 @@ fun ChatExportSheet(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val settings = LocalSettings.current
-    var exportOptions by remember { mutableStateOf(ExportOptions()) }
+    val defaultRedactionRules = remember(conversation.id, settings.displaySetting.userNickname) {
+        val charName = settings.assistants.firstOrNull { it.id == conversation.assistantId }?.name.orEmpty()
+        val userName = settings.displaySetting.userNickname
+        buildList {
+            if (charName.isNotBlank()) add(ExportRedactionRule(charName, "{{char}}"))
+            if (userName.isNotBlank()) add(ExportRedactionRule(userName, "{{user}}"))
+        }.ifEmpty { listOf(ExportRedactionRule()) }
+    }
+    var exportOptions by remember(conversation.id) {
+        mutableStateOf(ExportOptions(redactions = defaultRedactionRules))
+    }
     var format by rememberSaveable { mutableStateOf(ChatExportFormat.Markdown) }
     var exporting by remember { mutableStateOf<ChatExportAction?>(null) }
     // 另存为面板打开期间界面可能重建（比如旋转屏幕），待写入的临时文件路径要存下来
     var pendingSavePath by rememberSaveable { mutableStateOf<String?>(null) }
+    // 低版本系统存相册前要等权限申请结果，先把要保存的图片记下来
+    var pendingGalleryFiles by remember { mutableStateOf<List<File>?>(null) }
 
     fun onSaveDocumentResult(uri: Uri?) {
         val source = pendingSavePath?.let(::File) ?: return
@@ -187,23 +207,105 @@ fun ChatExportSheet(
         ActivityResultContracts.CreateDocument(ChatExportFormat.Image.mimeType)
     ) { onSaveDocumentResult(it) }
 
+    fun saveGalleryFiles(files: List<File>) {
+        scope.launch {
+            runCatching { saveExportImagesToGallery(context.applicationContext, files) }
+                .onSuccess { count ->
+                    toaster.show(
+                        context.getString(R.string.chat_page_export_gallery_saved, count),
+                        type = ToastType.Success,
+                    )
+                }
+                .onFailure {
+                    it.printStackTrace()
+                    toaster.show(
+                        context.getString(R.string.chat_page_export_failed, it.message.orEmpty()),
+                        type = ToastType.Error,
+                    )
+                }
+        }
+    }
+
+    val storagePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val files = pendingGalleryFiles
+        pendingGalleryFiles = null
+        if (granted && files != null) {
+            saveGalleryFiles(files)
+        } else if (!granted) {
+            toaster.show(context.getString(R.string.chat_page_export_storage_permission), type = ToastType.Error)
+        }
+    }
+
+    fun saveMobileToGallery(files: List<File>) {
+        val needsPermission = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            pendingGalleryFiles = files
+            storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            saveGalleryFiles(files)
+        }
+    }
+
     fun export(action: ChatExportAction) {
         if (exporting != null) return
         // 面板关掉后多选会被清空，这里先把要导出的内容取出来
         val messages = selectedMessages
         val options = exportOptions
         val exportFormat = format
+        // 脱敏只作用于这次导出的副本，原对话一个字不改
+        val redactionRules = if (options.redactEnabled) options.redactions else emptyList()
+        val redacting = redactionRules.any { it.from.isNotBlank() }
+        val exportConversation = if (redacting) {
+            conversation.copy(title = applyExportRedactions(conversation.title, redactionRules))
+        } else {
+            conversation
+        }
+        val exportMessages = if (redacting) {
+            messages.map { redactExportMessage(it, redactionRules) }
+        } else {
+            messages
+        }
         exporting = action
         scope.launch {
+            if (exportFormat == ChatExportFormat.Image && options.mobileReading) {
+                runCatching {
+                    writeMobileImageExports(
+                        context = context,
+                        scope = scope,
+                        conversation = exportConversation,
+                        messages = exportMessages,
+                        settings = settings,
+                        options = options,
+                    )
+                }.onSuccess { files ->
+                    onDismissRequest()
+                    when (action) {
+                        ChatExportAction.Save -> saveMobileToGallery(files)
+                        ChatExportAction.Share -> shareExportImages(context, files)
+                    }
+                }.onFailure {
+                    it.printStackTrace()
+                    toaster.show(
+                        context.getString(R.string.chat_page_export_failed, it.message.orEmpty()),
+                        type = ToastType.Error,
+                    )
+                }
+                exporting = null
+                return@launch
+            }
             runCatching {
                 when (exportFormat) {
-                    ChatExportFormat.Markdown -> writeMarkdownExport(context, conversation, messages, options)
+                    ChatExportFormat.Markdown -> writeMarkdownExport(context, exportConversation, exportMessages, options)
                     ChatExportFormat.Image -> writeImageExport(
                         context = context,
                         scope = scope,
                         density = density,
-                        conversation = conversation,
-                        messages = messages,
+                        conversation = exportConversation,
+                        messages = exportMessages,
                         settings = settings,
                         options = options,
                     )
@@ -241,6 +343,7 @@ fun ChatExportSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -294,6 +397,90 @@ fun ChatExportSheet(
                             onCheckedChange = { exportOptions = exportOptions.copy(expandReasoning = it) },
                         ) {
                             Text(stringResource(R.string.chat_page_export_image_expand_reasoning))
+                        }
+                        switchItem(
+                            checked = exportOptions.mobileReading,
+                            onCheckedChange = { exportOptions = exportOptions.copy(mobileReading = it) },
+                            supportingContent = {
+                                Text(stringResource(R.string.chat_page_export_mobile_desc))
+                            },
+                        ) {
+                            Text(stringResource(R.string.chat_page_export_mobile))
+                        }
+                    }
+                    switchItem(
+                        checked = exportOptions.redactEnabled,
+                        onCheckedChange = { checked ->
+                            exportOptions = exportOptions.copy(
+                                redactEnabled = checked,
+                                redactions = if (exportOptions.redactions.isEmpty()) {
+                                    defaultRedactionRules
+                                } else {
+                                    exportOptions.redactions
+                                },
+                            )
+                        },
+                        supportingContent = {
+                            Text(stringResource(R.string.chat_page_export_redact_desc))
+                        },
+                    ) {
+                        Text(stringResource(R.string.chat_page_export_redact))
+                    }
+                }
+
+                if (exportOptions.redactEnabled) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        exportOptions.redactions.forEachIndexed { index, rule ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedTextField(
+                                    value = rule.from,
+                                    onValueChange = { value ->
+                                        exportOptions = exportOptions.copy(
+                                            redactions = exportOptions.redactions.mapIndexed { i, item ->
+                                                if (i == index) item.copy(from = value) else item
+                                            },
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    label = { Text(stringResource(R.string.chat_page_export_redact_from)) },
+                                )
+                                OutlinedTextField(
+                                    value = rule.to,
+                                    onValueChange = { value ->
+                                        exportOptions = exportOptions.copy(
+                                            redactions = exportOptions.redactions.mapIndexed { i, item ->
+                                                if (i == index) item.copy(to = value) else item
+                                            },
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    label = { Text(stringResource(R.string.chat_page_export_redact_to)) },
+                                )
+                                TextButton(
+                                    onClick = {
+                                        exportOptions = exportOptions.copy(
+                                            redactions = exportOptions.redactions.filterIndexed { i, _ -> i != index },
+                                        )
+                                    },
+                                ) {
+                                    Text(stringResource(R.string.delete))
+                                }
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                exportOptions = exportOptions.copy(
+                                    redactions = exportOptions.redactions + ExportRedactionRule(),
+                                )
+                            },
+                        ) {
+                            Text(stringResource(R.string.chat_page_export_redact_add))
                         }
                     }
                 }
@@ -542,6 +729,11 @@ private suspend fun writeImageExport(
 data class ExportOptions(
     val includeReasoning: Boolean = true,
     val expandReasoning: Boolean = false,
+    /** 手机阅读版：按手机屏宽重排、长文自动分页成多张（只在导出图片时生效） */
+    val mobileReading: Boolean = false,
+    /** 导出前脱敏：把名字等替换成占位符，只作用于导出的内容，原对话不动 */
+    val redactEnabled: Boolean = false,
+    val redactions: List<ExportRedactionRule> = emptyList(),
 )
 
 @Composable

@@ -297,6 +297,15 @@
   <string name="chat_page_export_format">รูปแบบการส่งออก</string>
   <string name="chat_page_export_image">ส่งออกเป็นรูปภาพ</string>
   <string name="chat_page_export_image_desc">ส่งออกบทสนทนาเป็นรูปภาพ PNG</string>
+  <string name="chat_page_export_mobile">เลย์เอาต์สำหรับอ่านบนมือถือ</string>
+  <string name="chat_page_export_mobile_desc">ปรับให้พอดีกับหน้าจอมือถือ แบ่งแชตยาวเป็นหลายหน้า และแสดงชื่อโมเดลและผู้ให้บริการของแต่ละคำตอบ บันทึกลงแกลเลอรี</string>
+  <string name="chat_page_export_gallery_saved">บันทึกภาพ %1$d ภาพลงแกลเลอรีแล้ว</string>
+  <string name="chat_page_export_storage_permission">ต้องอนุญาตพื้นที่จัดเก็บจึงจะบันทึกภาพได้</string>
+  <string name="chat_page_export_redact">ปกปิดตัวตนก่อนส่งออก</string>
+  <string name="chat_page_export_redact_desc">แทนชื่อ ชื่อเล่น และคำเรียกขานด้วยตัวแทนก่อนส่งออก (เช่น ชื่อตัวละคร → {{char}}) บทสนทนาต้นฉบับไม่เปลี่ยน</string>
+  <string name="chat_page_export_redact_from">ข้อความเดิม</string>
+  <string name="chat_page_export_redact_to">แทนด้วย</string>
+  <string name="chat_page_export_redact_add">เพิ่มกฎ</string>
   <string name="chat_page_export_include_reasoning">ส่งออกการให้เหตุผล</string>
   <string name="chat_page_clear_all_errors">ล้างทั้งหมด</string>
   <string name="chat_page_compress_additional_prompt">คำสั่งเพิ่มเติม (ไม่บังคับ)</string>

@@ -275,6 +275,15 @@
   <string name="chat_page_export_format">Формат экспорта</string>
   <string name="chat_page_export_image">Экспортировать как изображение</string>
   <string name="chat_page_export_image_desc">Экспортировать переписку как изображение PNG</string>
+  <string name="chat_page_export_mobile">Вёрстка для телефона</string>
+  <string name="chat_page_export_mobile_desc">Подстраивается под экран телефона, делит длинный чат на страницы и подписывает каждый ответ моделью и провайдером. Сохраняется в галерею.</string>
+  <string name="chat_page_export_gallery_saved">Сохранено в галерею изображений: %1$d</string>
+  <string name="chat_page_export_storage_permission">Для сохранения изображений нужно разрешение на доступ к хранилищу</string>
+  <string name="chat_page_export_redact">Анонимизация при экспорте</string>
+  <string name="chat_page_export_redact_desc">Перед экспортом заменять имена, прозвища и обращения на плейсхолдеры (например, имя персонажа → {{char}}). Исходный чат не меняется.</string>
+  <string name="chat_page_export_redact_from">Исходное слово</string>
+  <string name="chat_page_export_redact_to">Заменить на</string>
+  <string name="chat_page_export_redact_add">Добавить правило</string>
   <string name="chat_page_export_image_expand_reasoning">Развернуть рассуждение</string>
   <string name="chat_page_export_markdown">Markdown</string>
   <string name="chat_page_export_markdown_desc">Экспортировать разговор как файл Markdown</string>

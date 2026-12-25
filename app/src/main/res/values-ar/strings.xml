@@ -314,6 +314,15 @@
   <string name="chat_page_export_format">تنسيق التصدير</string>
   <string name="chat_page_export_image">تصدير كصورة</string>
   <string name="chat_page_export_image_desc">تصدير المحادثة كصورة PNG</string>
+  <string name="chat_page_export_mobile">تنسيق القراءة على الهاتف</string>
+  <string name="chat_page_export_mobile_desc">يناسب شاشة الهاتف، ويقسم المحادثات الطويلة إلى عدة صفحات، ويعرض اسم النموذج ومزوّده مع كل رد. يُحفظ في المعرض.</string>
+  <string name="chat_page_export_gallery_saved">تم حفظ %1$d صورة في المعرض</string>
+  <string name="chat_page_export_storage_permission">يلزم منح إذن التخزين لحفظ الصور</string>
+  <string name="chat_page_export_redact">إخفاء الهوية قبل التصدير</string>
+  <string name="chat_page_export_redact_desc">استبدال الأسماء والألقاب وأسماء الدلع بعناصر نائبة قبل التصدير (مثل اسم الشخصية ← {{char}}). لا تتغير المحادثة الأصلية.</string>
+  <string name="chat_page_export_redact_from">استبدال</string>
+  <string name="chat_page_export_redact_to">بـ</string>
+  <string name="chat_page_export_redact_add">إضافة قاعدة</string>
   <string name="chat_page_export_image_expand_reasoning">توسيع الاستدلال</string>
   <string name="chat_page_export_markdown">Markdown</string>
   <string name="chat_page_export_markdown_desc">تصدير المحادثة كملف Markdown</string>

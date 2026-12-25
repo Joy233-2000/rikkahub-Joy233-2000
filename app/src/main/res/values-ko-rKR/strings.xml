@@ -275,6 +275,15 @@
   <string name="chat_page_export_format">내보내기 형식</string>
   <string name="chat_page_export_image">이미지로 내보내기</string>
   <string name="chat_page_export_image_desc">대화를 PNG 이미지로 내보내기</string>
+  <string name="chat_page_export_mobile">모바일 읽기 레이아웃</string>
+  <string name="chat_page_export_mobile_desc">휴대폰 화면 너비에 맞춰 배치하고, 긴 대화는 여러 페이지로 자동 분할하며, 각 답장에 모델과 공급자를 표시합니다. 저장 시 갤러리에 저장됩니다.</string>
+  <string name="chat_page_export_gallery_saved">%1$d장의 이미지를 갤러리에 저장했습니다</string>
+  <string name="chat_page_export_storage_permission">이미지를 저장하려면 저장소 권한이 필요합니다</string>
+  <string name="chat_page_export_redact">내보내기 전 익명화</string>
+  <string name="chat_page_export_redact_desc">내보내기 전에 이름, 별명, 애칭 등을 자리표시자로 바꿉니다(예: 캐릭터 이름 → {{char}}). 원본 대화는 바뀌지 않습니다.</string>
+  <string name="chat_page_export_redact_from">원래 단어</string>
+  <string name="chat_page_export_redact_to">바꿀 단어</string>
+  <string name="chat_page_export_redact_add">규칙 추가</string>
   <string name="chat_page_export_image_expand_reasoning">사고 과정 확장</string>
   <string name="chat_page_export_markdown">Markdown</string>
   <string name="chat_page_export_markdown_desc">대화를 마크다운 파일로 내보내기</string>
